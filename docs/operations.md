@@ -72,6 +72,26 @@ A lab network is a libvirt network without forwarding. Its guests get addresses 
 
 Create a network on the Lab networks page, then choose it in the Network field when creating an instance. Reach lab guests from the TUF with `ssh -J shark <user>@10.77.<n>.<host>` or through the portal consoles. Linux guests configured with cloud-init still receive the operator key, so no Internet access is needed. Delete a lab network only after deleting its instances. Use snapshots to return a target to a clean state between exercises. Do not give a guest a second connection to the NAT network if the exercise must stay isolated.
 
+## Backups
+
+Choose Backups next to a running or stopped guest to create, restore or delete a backup. A backup is a full, standalone qcow2 copy of the system disk, with no link to the base image. For a running guest libvirt copies the disk while it runs, with no shutdown and no guest agent, so the result is crash-consistent: it is what the disk would hold after a power cut. A stopped guest is copied with `qemu-img convert`.
+
+Restoring needs the guest stopped. It rebuilds the disk from the backup, then clears the snapshot records that pointed inside the old disk. Each instance keeps at most three backups, stored in `/var/lib/libvirt/images/shark-cloud/backups/<instance id>/` with mode 0600. The control plane creates each target file itself before the live backup, so the file stays readable by the service afterwards. Backups are deleted with the instance. They live on the same disk as the guests, so they protect against deletion and corruption of a guest, not against losing the host. UEFI variables of Windows 11 guests are not part of a backup.
+
+## Scenarios
+
+The Scenarios page deploys several instances together. A background worker runs the steps in order and reports progress on the page. It reuses the console's own create, stop, start and delete operations, so quotas, the host memory check and the Operations history apply. Before it starts, the portal checks that the whole scenario fits the quota and the host memory, so a scenario never starts half-built because of capacity.
+
+**Cybersecurity lab.** Creates a lab network with NAT, deploys the vulnerable web lab (DVWA on port 8080 and OWASP Juice Shop on port 3000) and a Kali attacker, then stops both guests, redefines the network without forwarding and starts them again. The network keeps Internet access only while the target installs. Afterwards it is isolated, as in the Lab networks section.
+
+**Active Directory enterprise.** Installs a Windows Server 2025 guest and waits for SSH. It then promotes the server to the domain controller of `lab.local` with PowerShell over SSH, using the deployment key, and waits for the domain services after the reboot. It creates the organisational units Employees, Helpdesk, Servers and Workstations, a Helpdesk group and three sample users with random passwords written to `C:\lab\users.csv`, readable only by Administrators. Only then does it create a Windows 10 and a Windows 11 workstation. Each workstation points its DNS at the controller and joins the domain on first logon, retrying for twenty minutes. The worker finishes when both computers appear in Active Directory. The domain administrator password is the Administrator password of the controller. It is shown once, from the Credentials button.
+
+Passwords created with a scenario's instances are held in memory only and returned once by the Credentials button. A service restart loses them. Deleting a scenario deletes its instances and its network. A scenario interrupted by a restart is marked failed and can be deleted.
+
+## Security events
+
+The Operations page lists the latest sign-ins, failed attempts, lockouts and sign-outs of the console, from the `audit` table, which keeps 500 events. Operations on instances are in the operation history above it. When the console runs behind the gateway, the client address shown is the gateway's loopback address.
+
 ## Snapshots and load graphs
 
 Choose Snapshots next to a running or stopped guest to create, restore or delete a snapshot. Libvirt stores it inside the guest disk. A snapshot of a running guest includes its memory, so restoring it returns to the exact running state. Each instance keeps at most five snapshots. Deleting an instance also deletes its snapshots. Windows 11 guests have a virtual TPM and UEFI firmware, so libvirt may refuse a snapshot for them. Snapshots share the disk with the guest: they are not backups, and they do not protect against losing the host.
