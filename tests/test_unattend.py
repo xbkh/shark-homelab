@@ -86,5 +86,23 @@ class SetupScriptTests(unittest.TestCase):
             Compute.setup_script([KEY], join)
 
 
+class NetworkXmlTests(unittest.TestCase):
+    def setUp(self):
+        self.compute = Compute("/tmp/storage", "/tmp/base.qcow2", "/tmp/key.pub")
+
+    def test_isolated_network_has_no_forwarding(self):
+        text = self.compute.lab_xml("cyber-lab", 11, False)
+        xml.dom.minidom.parseString(text)
+        self.assertNotIn("<forward", text)
+        self.assertIn("10.77.11.1", text)
+
+    def test_internet_network_uses_nat(self):
+        self.assertIn("<forward mode='nat'/>", self.compute.lab_xml("cyber-lab", 11, True))
+
+    def test_redefinition_repeats_the_uuid(self):
+        text = self.compute.lab_xml("cyber-lab", 11, False, "0123abcd-0123-4abc-8abc-0123456789ab")
+        self.assertIn("<uuid>0123abcd-0123-4abc-8abc-0123456789ab</uuid>", text)
+
+
 if __name__ == "__main__":
     unittest.main()

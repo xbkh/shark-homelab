@@ -79,9 +79,11 @@ class Compute:
         if libvirt_name not in self.active_networks():
             self.virsh("net-start", libvirt_name)
 
-    def lab_xml(self, name, octet, internet):
+    def lab_xml(self, name, octet, internet, uuid=None):
         forward = "<forward mode='nat'/>" if internet else ""
-        return (f"<network><name>{self.LAB_PREFIX}{name}</name>{forward}"
+        # Redefining an existing network must repeat its UUID, or libvirt refuses the definition.
+        identity = f"<uuid>{uuid}</uuid>" if uuid else ""
+        return (f"<network><name>{self.LAB_PREFIX}{name}</name>{identity}{forward}"
                 f"<bridge name='vbr-lab{octet}' stp='on' delay='0'/>"
                 f"<ip address='10.77.{octet}.1' netmask='255.255.255.0'><dhcp>"
                 f"<range start='10.77.{octet}.10' end='10.77.{octet}.200'/></dhcp></ip></network>")
@@ -103,8 +105,8 @@ class Compute:
 
     def lab_isolate(self, name, octet):
         """Remove Internet access from a lab network. Guests must be stopped, then started again."""
-        self.lab_define(self.lab_xml(name, octet, False))
         libvirt_name = self.LAB_PREFIX + name
+        self.lab_define(self.lab_xml(name, octet, False, self.virsh("net-uuid", libvirt_name)))
         if libvirt_name in self.active_networks():
             self.virsh("net-destroy", libvirt_name)
         self.virsh("net-start", libvirt_name)
