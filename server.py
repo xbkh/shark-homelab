@@ -104,6 +104,9 @@ class Cloud:
                 CREATE TABLE IF NOT EXISTS networks (
                     name TEXT PRIMARY KEY, octet INTEGER UNIQUE NOT NULL, created TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, event TEXT NOT NULL, detail TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS scenarios (
                     id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL,
                     status TEXT NOT NULL, message TEXT NOT NULL, created TEXT NOT NULL
@@ -216,6 +219,12 @@ class Cloud:
         if console_password is not None:
             result["consolePassword"] = console_password
         return result
+
+    def audit(self, event, detail=""):
+        """Record a security event. The table keeps the latest 500 rows."""
+        with self.db() as db:
+            db.execute("INSERT INTO audit (ts, event, detail) VALUES (?,?,?)", (now(), event, str(detail)[:200]))
+            db.execute("DELETE FROM audit WHERE id <= (SELECT max(id) FROM audit) - 500")
 
     def set_job(self, job, status, message):
         with self.db() as db:
@@ -394,6 +403,10 @@ class Cloud:
         return {"credentials": [{"instance": name, "user": item["user"], "password": item["password"]}
                                 for name, item in entries.items() if item["password"]]}
 
+    def audit_list(self, limit=30):
+        with self.db() as db:
+            return [dict(row) for row in db.execute("SELECT ts, event, detail FROM audit ORDER BY id DESC LIMIT ?", (limit,))]
+
     def scenario_list(self):
         with self.db() as db:
             rows = [dict(row) for row in db.execute("SELECT * FROM scenarios ORDER BY created DESC")]
@@ -481,6 +494,7 @@ class Cloud:
         return {
             "instances": instances, "jobs": jobs, "catalog": PRESETS, "images": OS_CATALOG, "labs": self.labs(),
             "scenarios": self.scenario_list(),
+            "audit": self.audit_list(),
             "scenarioCatalog": {key: {"name": item["name"], "description": item["description"],
                                       "members": [{"suffix": m["suffix"], "os": OS_CATALOG[m["os"]]["name"]} for m in item["members"]]}
                                 for key, item in SCENARIO_CATALOG.items()},
@@ -557,10 +571,12 @@ class Handler(BaseHTTPRequestHandler):
             failures = self.server.failures
             failures[:] = [t for t in failures if t > clock - 60]
             if len(failures) >= 12:
+                self.server.cloud.audit("login_blocked", "Too many failed attempts in one minute")
                 raise APIError(429, "Too many attempts. Retry in one minute.")
             digest = hashlib.sha256(value.encode()).hexdigest()
             if not hmac.compare_digest(digest, self.server.key_hash):
                 failures.append(clock)
+                self.server.cloud.audit("login_failed", f"Wrong access key from {self.client_address[0]}")
                 raise APIError(401, "Invalid access key.")
             sessions = self.server.sessions
             for token in list(sessions):
@@ -570,6 +586,7 @@ class Handler(BaseHTTPRequestHandler):
                 del sessions[next(iter(sessions))]
             token = secrets.token_urlsafe(32)
             sessions[token] = clock + 28800
+        self.server.cloud.audit("login", f"Operator signed in from {self.client_address[0]}")
         self.response(200, {"authenticated": True},
                       cookie=f"shark_cloud={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800")
 
@@ -590,6 +607,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/logout" and method == "POST":
                 with self.server.auth_lock:
                     self.server.sessions.pop(session, None)
+                self.server.cloud.audit("logout", "Operator signed out")
                 return self.response(200, {}, cookie="shark_cloud=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
             if path == "/api/overview" and method == "GET":
                 return self.response(200, self.server.cloud.overview())

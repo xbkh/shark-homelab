@@ -208,6 +208,29 @@ class ControlPlaneTests(unittest.TestCase):
         self.assert_rejected(404, self.cloud.scenario_credentials, ident)
 
 
+class AuditTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.cloud = Cloud(Path(self.temp.name) / "control.sqlite3", FakeCompute())
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_events_are_recorded_newest_first(self):
+        self.cloud.audit("login", "first")
+        self.cloud.audit("login_failed", "second")
+        events = self.cloud.overview()["audit"]
+        self.assertEqual([item["event"] for item in events], ["login_failed", "login"])
+
+    def test_long_details_are_trimmed_and_history_is_bounded(self):
+        self.cloud.audit("login", "x" * 1000)
+        self.assertLessEqual(len(self.cloud.audit_list()[0]["detail"]), 200)
+        for index in range(520):
+            self.cloud.audit("login", str(index))
+        with self.cloud.db() as db:
+            self.assertLessEqual(db.execute("SELECT count(*) FROM audit").fetchone()[0], 501)
+
+
 class GatewayWhitelistTests(unittest.TestCase):
     def setUp(self):
         text = (Path(__file__).resolve().parent.parent / "gateway.py").read_text()

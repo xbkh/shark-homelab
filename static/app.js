@@ -290,7 +290,9 @@ function catalog(data) {
 
 function activity(data) {
   return `<div class="line-heading"><div><h1>Operations</h1><p>Provisioning and lifecycle history for this workspace.</p></div></div>
-    <section class="panel">${data.jobs.length ? jobList(data.jobs) : '<p>No operations recorded.</p>'}</section>`;
+    <section class="panel">${data.jobs.length ? jobList(data.jobs) : '<p>No operations recorded.</p>'}</section>
+    <section class="panel section"><h2>Security events</h2>${(data.audit || []).length ? `<ul class="job-list">${data.audit.map((item) =>
+      `<li><div><strong>${escapeHtml(item.event.replace("_", " "))}</strong><span>${escapeHtml(item.detail)}</span><span>${escapeHtml(item.ts)}</span></div></li>`).join("")}</ul>` : "<p>No events recorded.</p>"}</section>`;
 }
 
 async function refreshLab() {

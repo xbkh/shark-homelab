@@ -53,6 +53,11 @@
   };
   const scenarios = [{id: "30000000-0000-4000-8000-000000000001", name: "acme", kind: "ad-enterprise", status: "ready",
     message: "Domain lab.local ready. Domain controller 192.0.2.24. 2 workstations joined.", members: ["ad-server", "win11-client"], credentials: false}];
+  const audit = [
+    {ts: "2026-11-14T16:42:09+00:00", event: "login", detail: "Operator signed in from 100.64.0.2"},
+    {ts: "2026-11-14T16:40:51+00:00", event: "login_failed", detail: "Wrong access key from 100.64.0.2"},
+    {ts: "2026-11-14T09:12:33+00:00", event: "logout", detail: "Operator signed out"},
+  ];
   const jobs = [
     {action: "stop", name: "ops-sandbox", status: "succeeded", message: "Guest shut down", updated: new Date(Date.now() - 180000).toISOString()},
     {action: "snapshot", name: "ad-server", status: "succeeded", message: "Operation completed", updated: new Date(Date.now() - 240000).toISOString()},
@@ -109,7 +114,7 @@
     if (path === "/api/session") return {authenticated: true};
     if (path === "/api/overview") {
       labs.forEach((lab) => { lab.instances = instances.filter((vm) => vm.network === lab.name).length; });
-      return JSON.parse(JSON.stringify({instances, jobs, catalog, images, labs, blueprints, scenarios, scenarioCatalog, quota, host}));
+      return JSON.parse(JSON.stringify({instances, jobs, catalog, images, labs, blueprints, scenarios, scenarioCatalog, audit, quota, host}));
     }
     if (path === "/api/instances" && body) {
       const {name, preset, os = "ubuntu", network = "nat", blueprint = null} = body;
