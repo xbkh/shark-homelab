@@ -1,0 +1,60 @@
+---
+- name: Deliberately vulnerable web targets on a Shark Cloud Ubuntu 24.04 guest
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Wait for the first boot to finish
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+
+    - name: Install Docker Engine from the Ubuntu archive
+      ansible.builtin.apt:
+        name: docker.io
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 300
+
+    - name: Enable and start Docker
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Run DVWA on port 8080
+      ansible.builtin.command: >-
+        docker run -d --name dvwa --restart unless-stopped -p 8080:80 vulnerables/web-dvwa
+      register: dvwa
+      failed_when: dvwa.rc != 0 and 'already in use' not in dvwa.stderr
+      changed_when: dvwa.rc == 0
+      retries: 3
+      delay: 10
+      until: dvwa.rc == 0 or 'already in use' in dvwa.stderr
+
+    - name: Run OWASP Juice Shop on port 3000
+      ansible.builtin.command: >-
+        docker run -d --name juiceshop --restart unless-stopped -p 3000:3000 bkimminich/juice-shop
+      register: juice
+      failed_when: juice.rc != 0 and 'already in use' not in juice.stderr
+      changed_when: juice.rc == 0
+      retries: 3
+      delay: 10
+      until: juice.rc == 0 or 'already in use' in juice.stderr
+
+    - name: Wait for DVWA
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/
+        status_code: [200, 302]
+      register: dvwa_page
+      until: dvwa_page.status | default(0) in [200, 302]
+      retries: 30
+      delay: 5
+
+    - name: Wait for Juice Shop
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3000/
+      register: juice_page
+      until: juice_page.status | default(0) == 200
+      retries: 30
+      delay: 5
