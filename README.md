@@ -23,9 +23,9 @@ Everything runs in Docker, nothing is exposed to the internet, and the whole lab
 
 Shark Cloud extends this home lab with a private KVM/libvirt console, network diagnostics, incident history, and host maintenance. The walkthrough shows a real noVNC session on an Ubuntu guest alongside simulated monitoring and maintenance data.
 
-[![Watch the Shark Cloud v1.0.0 walkthrough](docs/screenshots/video-walkthrough.jpg)](https://youtu.be/Mzf-tF71cwc)
+[![Watch the Shark Cloud v1.0.0 walkthrough](docs/screenshots/video-walkthrough.jpg)](https://youtu.be/lbfirAuc2FI)
 
-[Watch the 41-second demo](https://youtu.be/Mzf-tF71cwc)
+[Watch the 41-second demo](https://youtu.be/lbfirAuc2FI)
 
 ## Shark: the monitoring and supervision platform
 
