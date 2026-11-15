@@ -2,9 +2,13 @@
 
 A private, single-node cloud for a home lab. It provisions Ubuntu, Kali Linux and Windows guests on KVM, configures them with Ansible, and groups them into ready-made scenarios such as an Active Directory enterprise or a cybersecurity range. One operator console covers instances, networks, snapshots, backups, consoles and service health.
 
-![Shark Cloud portfolio console showing simulated instances, load graphs and project quotas](docs/screenshots/instances.png)
-
 The private deployment runs on a Sharkoon server (Ryzen 5 2400G, 32 GB RAM, one NVMe disk) reached over a VPN. A static portfolio demo uses simulated data, so it needs no credentials, hypervisor or network access to the lab.
+
+## Video walkthrough
+
+[![Shark Cloud v1.0.0 video walkthrough thumbnail](docs/screenshots/video-walkthrough.jpg)](https://youtu.be/Mzf-tF71cwc)
+
+[Watch the 41-second demo](https://youtu.be/Mzf-tF71cwc) · [Try the interactive demo locally](#try-the-demo)
 
 ## What it does
 
