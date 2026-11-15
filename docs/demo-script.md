@@ -2,11 +2,16 @@
 
 ## Two-minute walkthrough
 
-1. Open the portfolio demo. Explain that the same frontend is deployed on a real KVM host, and the shareable demo simulates hypervisor operations.
-2. Show available capacity and quotas. Create a Standard instance named `interview-web`.
-3. Follow the operation and open the private address and SSH connection details. Explain the NAT network and jump host.
-4. Open noVNC or Serial on a running guest. On the private console, `console-studio` demonstrates the graphical device and local login. The `portfolio-web` guest demonstrates the Ansible-configured workload over SSH.
-5. Show the operation history and discuss one failure you fixed: QEMU needed directory traversal permission for the private volume directory, despite the controller being able to write there.
+Start with the static portfolio demo. It uses the same frontend as the private Sharkoon console and shows simulated data.
+
+| Time | Show | Explain |
+| --- | --- | --- |
+| 0:00–0:25 | **Instances**, then **noVNC** on a running demo guest | The live console manages KVM/libvirt guests over the private network. The browser console is simulated in this demo. |
+| 0:25–0:55 | **Monitoring → Status & incidents** | Open the resolved Nextcloud incident. Read the failed check, start time, recovery time and duration. Show the other service checks and run diagnostics. |
+| 0:55–1:20 | **Maintenance → System health** | Read the disk health and restart requirement. Expand the package history to show how an operator can tell what changed. |
+| 1:20–2:00 | Versioned preview from Git | Show the commit in `release.json`. Explain the recorded rehearsal: a candidate with a JavaScript syntax error was rejected, and activating the previous commit restored the older demo. |
+
+For the last step, prepare two local previews as documented in the [operations guide](operations.md#versioned-portfolio-previews). Keep the running lab outside the rehearsal. Use the static demo when sharing the project with someone outside your VPN.
 
 ## Verified on the Sharkoon
 

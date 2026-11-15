@@ -40,6 +40,14 @@ jobs:
           test -s dist/index.html
           test -s dist/demo.js
 
+      - name: Install the application payload into a clean directory
+        run: |
+          target="$(mktemp -d)"
+          bash deploy/install-payload.sh "$target"
+          for file in server.py compute.py scenarios.py gateway.py; do test -s "$target/$file"; done
+          test -s "$target/blueprints/web.yml"
+          test -s "$target/demo/index.html"
+
       - name: Build a versioned preview
         run: |
           preview="$(mktemp -d)"

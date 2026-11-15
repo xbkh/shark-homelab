@@ -11,9 +11,7 @@ legacy_environment=$(realpath "$2")
 /usr/bin/python3 -c 'import aiohttp, libvirt'
 test -r /usr/share/novnc/core/rfb.js
 test -r /usr/share/javascript/xterm/xterm.js
-bash demo/build.sh /opt/shark-cloud/demo
-install -m 0644 gateway.py compute.py server.py /opt/shark-cloud/
-install -m 0644 static/* /opt/shark-cloud/static/
+bash deploy/install-payload.sh /opt/shark-cloud
 install -m 0644 deploy/shark-cloud-gateway.service /etc/systemd/system/
 python3 - "$legacy_environment" "$legacy_url" <<'PY'
 import os

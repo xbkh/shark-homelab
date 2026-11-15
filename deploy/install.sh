@@ -34,9 +34,7 @@ install -d -m 0755 /opt/shark-cloud/static /var/lib/libvirt/images/shark-cloud-b
 install -d -o shark-cloud -g shark-cloud -m 0700 /var/lib/shark-cloud
 install -d -o shark-cloud -g shark-cloud -m 0755 /var/lib/libvirt/images/shark-cloud
 install -d -m 0755 /etc/shark-cloud
-install -m 0644 server.py compute.py /opt/shark-cloud/
-install -m 0644 static/* /opt/shark-cloud/static/
-bash demo/build.sh /opt/shark-cloud/demo
+bash deploy/install-payload.sh /opt/shark-cloud
 install -m 0644 "$public_key" /etc/shark-cloud/operator.pub
 base="/var/lib/libvirt/images/shark-cloud-base/$(sha256sum "$cache/$image" | cut -d' ' -f1).qcow2"
 if [[ ! -f "$base" ]]; then
