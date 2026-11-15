@@ -2,7 +2,7 @@
 
 ## Two-minute walkthrough
 
-See the recorded [Shark Cloud video walkthrough](https://youtu.be/Mzf-tF71cwc) for a short introduction.
+See the recorded [Shark Cloud video walkthrough](https://youtu.be/lbfirAuc2FI) for a short introduction.
 
 Start with the static portfolio demo. It uses the same frontend as the private Sharkoon console and shows simulated data.
 

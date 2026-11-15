@@ -6,9 +6,9 @@ The private deployment runs on a Sharkoon server (Ryzen 5 2400G, 32 GB RAM, one 
 
 ## Video walkthrough
 
-[![Shark Cloud v1.0.0 video walkthrough thumbnail](docs/screenshots/video-walkthrough.jpg)](https://youtu.be/Mzf-tF71cwc)
+[![Shark Cloud v1.0.0 video walkthrough thumbnail](docs/screenshots/video-walkthrough.jpg)](https://youtu.be/lbfirAuc2FI)
 
-[Watch the 41-second demo](https://youtu.be/Mzf-tF71cwc) · [Try the interactive demo locally](#try-the-demo)
+[Watch the 41-second demo](https://youtu.be/lbfirAuc2FI) · [Try the interactive demo locally](#try-the-demo)
 
 ## What it does
 
