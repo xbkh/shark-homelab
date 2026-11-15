@@ -19,7 +19,7 @@ jobs:
         run: python -m unittest discover -s tests -p "test_*.py" -v
 
       - name: Compile Python sources
-        run: python -m compileall -q server.py compute.py gateway.py scenarios.py
+        run: python -m compileall -q server.py compute.py gateway.py scenarios.py deploy/collectors
 
       - name: Check JavaScript syntax
         run: |
@@ -39,6 +39,12 @@ jobs:
           bash demo/build.sh dist
           test -s dist/index.html
           test -s dist/demo.js
+
+      - name: Build a versioned preview
+        run: |
+          preview="$(mktemp -d)"
+          bash deploy/preview-release.sh "$preview" HEAD
+          test -s "$preview/current/release.json"
 
       - name: Check shell scripts
         run: |

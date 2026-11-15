@@ -38,6 +38,17 @@ Maintenance reads mounted storage, NVMe SMART health, available APT updates and 
 
 Check the collectors with `systemctl list-timers shark-diagnostics.timer shark-maintenance.timer` and inspect their logs with `journalctl -u shark-diagnostics.service -u shark-maintenance.service`. Keep an external heartbeat check for full host outages.
 
+## Versioned portfolio previews
+
+Use Bash, Git and Node.js to build from a committed revision and Python 3 to serve the result. Choose a directory dedicated to previews, outside the private deployment.
+
+```sh
+bash deploy/preview-release.sh /tmp/shark-preview HEAD
+python3 -m http.server 8080 --bind 127.0.0.1 --directory /tmp/shark-preview/current
+```
+
+A preview contains the portfolio demo with simulated data and a `release.json` file identifying the commit. The script checks assets and JavaScript before activating a release. A failed check leaves `current` pointing to its previous commit. To roll back, run the same command with the desired older commit. The per-commit directories keep each verified build available for inspection.
+
 ## Browser consoles
 
 Choose noVNC or Serial next to a running managed guest. New guests have a local `ubuntu` password shown once at creation. Store it securely. SSH authentication continues to use the operator public key. Older guests can have a serial screen but may lack a local password. Only guests with the supported graphics device have a noVNC button.
