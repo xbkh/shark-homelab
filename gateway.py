@@ -2,6 +2,7 @@
 
 import asyncio
 import errno
+import json
 import logging
 import os
 from pathlib import Path
@@ -20,6 +21,8 @@ ROOT = Path(__file__).resolve().parent
 CORE = "http://127.0.0.1:7441"
 COMPUTE_PATH = re.compile(r"/api/(session|logout|overview|scenarios(?:/[0-9a-f-]{36}/(?:delete|credentials))?|networks(?:/[a-z][a-z0-9-]{1,18}[a-z0-9]/delete)?|instances(?:/[0-9a-f-]{36}/(?:start|stop|reboot|delete|snapshot|restore|snapshot-delete|backup|backup-restore|backup-delete))?)$")
 LOG = logging.getLogger("shark.console")
+MONITOR_SOCKET = "/run/shark-diagnostics.sock"
+MAINTENANCE_REPORT = Path("/var/lib/shark-maintenance/report.json")
 SHARK_READS = {"status", "backups", "vpn", "history"}
 VM_PATH = r"{vm:[0-9a-f-]{36}}"
 
@@ -114,6 +117,44 @@ async def shark_api(request):
         if reply.status != 200:
             raise web.HTTPServiceUnavailable(reason="Shark monitoring is unavailable.")
         return web.json_response(await reply.json())
+
+
+async def monitoring_api(request):
+    if not await authenticated(request):
+        raise web.HTTPUnauthorized()
+    on_demand = request.method == "POST"
+    if on_demand:
+        if request.headers.get("Origin") != f"{request.scheme}://{request.host}":
+            raise web.HTTPForbidden(reason="Same-origin requests are required.")
+        run = request.app["monitor_run"]
+        if run["busy"] or time.monotonic() < run["next"]:
+            raise web.HTTPTooManyRequests(reason="Wait a moment before running diagnostics again.")
+        run["busy"] = True
+    try:
+        async with asyncio.timeout(55 if on_demand else 5):
+            reader, writer = await asyncio.open_unix_connection(MONITOR_SOCKET, limit=262144)
+            try:
+                writer.write(b"probe\n" if on_demand else b"status\n")
+                await writer.drain()
+                return web.json_response(json.loads(await reader.readline()))
+            finally:
+                writer.close()
+    except (OSError, TimeoutError, ValueError):
+        raise web.HTTPServiceUnavailable(reason="Shark diagnostics are temporarily unavailable.")
+    finally:
+        if on_demand:
+            run["busy"] = False
+            run["next"] = time.monotonic() + 15
+
+
+async def maintenance_api(request):
+    if not await authenticated(request):
+        raise web.HTTPUnauthorized()
+    try:
+        report = await asyncio.to_thread(MAINTENANCE_REPORT.read_text, encoding="utf-8")
+        return web.json_response(json.loads(report))
+    except (OSError, ValueError):
+        raise web.HTTPServiceUnavailable(reason="The maintenance report is unavailable.")
 
 
 async def managed_guest(request):
@@ -314,6 +355,7 @@ def main():
     app["shark_password"] = Path(os.environ["SHARK_LEGACY_PASSWORD_FILE"]).read_text().strip()
     app["shark_session"] = {"token": "", "expires": 0}
     app["shark_lock"] = asyncio.Lock()
+    app["monitor_run"] = {"busy": False, "next": 0}
     app["connections"] = set()
     app.cleanup_ctx.append(http_client)
     app.router.add_get("/", index)
@@ -324,6 +366,9 @@ def main():
     app.router.add_static("/vendor/xterm/", "/usr/share/javascript/xterm")
     app.router.add_get(r"/api/homelab/containers/{container:[A-Za-z0-9_.-]{1,128}}/logs", shark_api)
     app.router.add_get("/api/homelab/{resource}", shark_api)
+    app.router.add_get("/api/monitoring/status", monitoring_api)
+    app.router.add_post("/api/monitoring/run", monitoring_api)
+    app.router.add_get("/api/maintenance/status", maintenance_api)
     app.router.add_get(f"/ws/{VM_PATH}/{{mode:graphics|serial}}", console)
     app.router.add_route("GET", "/api/{tail:.*}", compute_api)
     app.router.add_route("POST", "/api/{tail:.*}", compute_api)

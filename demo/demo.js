@@ -106,7 +106,67 @@
   let nextAddress = 23;
   let serial = 0;
   const demoId = () => `20000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
+  function sampleMonitoring() {
+    const current = Date.now();
+    const minutesAgo = (minutes) => new Date(current - minutes * 60000).toISOString();
+    const reading = (detail) => ({ok: true, detail});
+    return {
+      checked_at: minutesAgo(0),
+      checks: {
+        "Route locale": reading("demo-wifi"),
+        "Passerelle locale": {...reading("192.0.2.1 · 3.4 ms"), latency_ms: 3.4},
+        "Signal Wi-Fi": {ok: null, detail: "-61 dBm, 5180 MHz", signal_dbm: -61, frequency_mhz: 5180},
+        "DNS externe": reading("DNS resolved · 14 ms"),
+        "HTTPS externe": reading("HTTP 200 (93 ms)"),
+        "NetBird": reading("Management connected · signaling connected"),
+        "Shark Cloud": reading("HTTP 200 (3 ms)"),
+        "Nextcloud": reading("HTTP 200 (31 ms)"),
+        "Immich": reading("HTTP 200 (47 ms)"),
+        "AdGuard Home": reading("HTTP 200 (11 ms)"),
+      },
+      samples: Array.from({length: 60}, (_, index) => ({
+        at: minutesAgo(59 - index),
+        router_ms: Number((3.4 + Math.sin(index / 5) * 1.2 + (index === 34 ? 6 : 0)).toFixed(1)),
+        wifi_dbm: -61 + Math.round(Math.cos(index / 6) * 2),
+      })),
+      active: [],
+      history: [
+        {name: "Nextcloud", started_at: minutesAgo(29), confirmed_at: minutesAgo(28),
+          recovered_at: minutesAgo(25), detail: "HTTP 503 (5 ms)"},
+        {name: "DNS externe", started_at: minutesAgo(120), confirmed_at: minutesAgo(119),
+          recovered_at: minutesAgo(117), detail: "DNS lookup timed out"},
+      ],
+    };
+  }
+
+  function sampleMaintenance() {
+    const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
+    const gib = (value) => value * 2 ** 30;
+    return {
+      checked_at: daysAgo(0), boot_at: daysAgo(4), kernel: "6.8.0-demo",
+      reboot: {required: true, packages: ["linux-image-generic"]},
+      volumes: [{name: "System", mount: "/", type: "ext4", total: gib(180),
+        used: gib(72), available: gib(100), percent: 41.9}],
+      disks: [{device: "nvme0n1", model: "Portfolio Demo SSD", passed: true,
+        temperature: 36, percentage_used: 6, available_spare: 100, critical_warning: 0, media_errors: 0}],
+      updates: {catalog_at: daysAgo(0.2), packages: [
+        {name: "demo-crypto-library", installed: "1.4.0", candidate: "1.4.1", security: true},
+        {name: "demo-network-utils", installed: "2.8.2", candidate: "2.9.0", security: false},
+      ]},
+      history: [{at: daysAgo(1), counts: {upgrade: 2}, error: false, packages: [
+        {name: "demo-runtime", action: "upgrade", versions: "3.4.1, 3.4.2"},
+        {name: "demo-filesystem-tools", action: "upgrade", versions: "1.3.0, 1.3.1"},
+      ]}],
+    };
+  }
+
   window.sharkDemoRequest = async (path, body) => {
+    if (path === "/api/monitoring/status") return sampleMonitoring();
+    if (path === "/api/monitoring/run") {
+      const {checked_at, checks} = sampleMonitoring();
+      return {checked_at, checks};
+    }
+    if (path === "/api/maintenance/status") return sampleMaintenance();
     if (path.startsWith("/api/homelab/containers/")) {
       return {log: "[demo] Container started\n[demo] Health check returned HTTP 200\n"};
     }

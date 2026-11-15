@@ -24,6 +24,20 @@ The gateway takes port 7440 on the private interface and the compute API moves t
 
 To roll back the unified entry point, stop and disable `shark-cloud-gateway.service`, restore `/etc/shark-cloud/config.before-workspace` to `/etc/shark-cloud/config` with root ownership and mode 0600, and restart `shark-cloud.service`. The guest disks and inventory are separate from the application release.
 
+## Enable Monitoring and Maintenance
+
+Install `smartmontools`, `python3-apt` and `iw` on the Ubuntu host with NetBird. The legacy Shark stack must have its operator-owned environment file and sibling `config.json`; use the same environment file as the unified workspace setup.
+
+```sh
+sudo bash deploy/enable-observability.sh /path/to/shark/.env
+```
+
+Monitoring checks local routing, the router, Wi-Fi, DNS, external HTTPS, NetBird and application reachability. It keeps 90 scheduled network samples and the 100 latest resolved incidents. The gateway talks to the collector through a private local socket. On-demand checks do not modify the incident record or send notifications.
+
+Maintenance reads mounted storage, NVMe SMART health, available APT updates and recent package transactions. Ubuntu's restart flag appears in the report. A timer updates the report every 15 minutes. The gateway can read the result and cannot change packages or reboot the host through this page.
+
+Check the collectors with `systemctl list-timers shark-diagnostics.timer shark-maintenance.timer` and inspect their logs with `journalctl -u shark-diagnostics.service -u shark-maintenance.service`. Keep an external heartbeat check for full host outages.
+
 ## Browser consoles
 
 Choose noVNC or Serial next to a running managed guest. New guests have a local `ubuntu` password shown once at creation. Store it securely. SSH authentication continues to use the operator public key. Older guests can have a serial screen but may lack a local password. Only guests with the supported graphics device have a noVNC button.

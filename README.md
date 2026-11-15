@@ -18,6 +18,8 @@ The private deployment runs on a Sharkoon server (Ryzen 5 2400G, 32 GB RAM, one 
 | Operations | Start, stop, restart and delete, with an operation history, project quotas and a capacity check before every creation. A one-minute CPU and memory graph for each running guest. |
 | Consoles | noVNC and serial consoles in the browser. The graphics device uses a libvirt file descriptor, so it has no listening port. |
 | Workspace | Host capacity, service availability, container logs and backup status of the surrounding home lab, in the same console. |
+| Monitoring | Network and application probes, response history, an incident timeline and on-demand diagnostics. |
+| Maintenance | Storage capacity, NVMe SMART data, available packages, reboot status and update history. |
 
 ## Screenshots
 

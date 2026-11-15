@@ -21,7 +21,7 @@ const icon = (name) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" 
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[char]));
-const pages = new Set(["overview", "services", "storage", "network", "instances", "scenarios", "labs", "apps", "catalog", "activity"]);
+const pages = new Set(["overview", "services", "storage", "network", "instances", "scenarios", "labs", "apps", "catalog", "activity", "monitoring", "maintenance"]);
 const getPage = () => pages.has(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
 const state = { data: null, lab: null, labError: "", labUpdating: false, labAt: 0, authenticated: false, refreshing: false, filter: "", handler: null, toastTimer: null };
 const badge = (text) => `<span class="badge ${escapeHtml(text)}"><i></i>${escapeHtml(text)}</span>`;
@@ -57,6 +57,8 @@ function setSession(authenticated) {
     state.lab = null;
     state.labError = "";
     state.labAt = 0;
+    Object.assign(monitor, {report: null, probe: null, error: "", runError: "", at: 0});
+    Object.assign(upkeep, {report: null, error: "", at: 0});
     const remote = $("#remote-console");
     if (remote.open) remote.close();
     elements.view.replaceChildren();
@@ -86,7 +88,7 @@ async function refresh() {
     const changed = JSON.stringify(data) !== JSON.stringify(state.data);
     state.data = data;
     connection("");
-    if (changed && document.activeElement?.id !== "filter") {
+    if (changed && !["monitoring", "maintenance"].includes(getPage()) && document.activeElement?.id !== "filter") {
       const active = document.activeElement;
       const focusedAction = active?.dataset?.action;
       const focusedId = active?.dataset?.id;
@@ -296,7 +298,7 @@ function activity(data) {
 }
 
 async function refreshLab() {
-  if (!state.authenticated || state.labUpdating || Date.now() - state.labAt < 15000) return;
+  if (!state.authenticated || ["monitoring", "maintenance"].includes(getPage()) || state.labUpdating || Date.now() - state.labAt < 15000) return;
   state.labUpdating = true;
   state.labAt = Date.now();
   const pages = ["overview", "services", "storage", "network"];
@@ -398,16 +400,336 @@ function network() {
     </section></div>`;
 }
 
+const monitoringNames = {
+  "Route locale": "Network route",
+  "Passerelle locale": "Router",
+  "Signal Wi-Fi": "Wi-Fi signal",
+  "DNS externe": "DNS resolution",
+  "HTTPS externe": "External HTTPS",
+  "NetBird": "NetBird",
+  "Shark Cloud": "Shark Cloud",
+  "Nextcloud": "Nextcloud",
+  "Immich": "Immich",
+  "AdGuard Home": "AdGuard Home",
+};
+const networkChecks = ["Route locale", "Passerelle locale", "Signal Wi-Fi", "DNS externe", "HTTPS externe", "NetBird"];
+const applicationChecks = ["Shark Cloud", "Nextcloud", "Immich", "AdGuard Home"];
+const monitor = {report: null, probe: null, loading: false, running: false, error: "", runError: "", period: "all", at: 0};
+
+function monitorDetail(detail) {
+  const translations = [
+    ["Pas de réponse HTTP", "No HTTP response"],
+    ["Aucune route IPv4 par défaut", "No default IPv4 route"],
+    ["Passerelle IPv4 indisponible", "No IPv4 router available"],
+    ["ne répond pas au ping", "did not respond to ping"],
+    ["Sonde suspendue pendant l’échec DNS", "Skipped while DNS is unavailable"],
+    ["Adresse NetBird indisponible", "No NetBird address"],
+    ["non résolu", "could not be resolved"],
+    ["résolu", "resolved"],
+    ["Coordination", "Management"],
+    ["signalisation", "signaling"],
+    ["connectée", "connected"],
+    ["indisponible", "unavailable"],
+  ];
+  return translations.reduce((value, [from, to]) => value.replaceAll(from, to), detail || "Awaiting a reading");
+}
+
+function updateMonitoring() {
+  if (!state.authenticated || getPage() !== "monitoring") return;
+  const focusedId = document.activeElement?.id;
+  render();
+  if (focusedId === "run-diagnostics" || focusedId === "incident-filter") {
+    document.getElementById(focusedId)?.focus({preventScroll: true});
+  }
+}
+
+async function refreshMonitoring() {
+  if (!state.authenticated || getPage() !== "monitoring" || monitor.loading ||
+      Date.now() - monitor.at < 25000) return;
+  monitor.loading = true;
+  monitor.at = Date.now();
+  try {
+    const report = await request("/api/monitoring/status");
+    if (!state.authenticated) return;
+    monitor.report = report;
+    monitor.error = "";
+  } catch (error) {
+    if (error.status === 401) setSession(false);
+    monitor.error = error.message;
+  } finally {
+    monitor.loading = false;
+    updateMonitoring();
+  }
+}
+
+async function runDiagnostics() {
+  if (monitor.running) return;
+  monitor.running = true;
+  monitor.runError = "";
+  updateMonitoring();
+  try {
+    const probe = await request("/api/monitoring/run", {});
+    if (!state.authenticated) return;
+    monitor.probe = probe;
+  } catch (error) {
+    if (error.status === 401) setSession(false);
+    monitor.runError = error.message;
+  } finally {
+    monitor.running = false;
+    updateMonitoring();
+    document.getElementById("run-diagnostics")?.focus({preventScroll: true});
+  }
+}
+
+function monitorBadge(label, tone) {
+  return `<span class="badge ${tone}"><i></i>${label}</span>`;
+}
+
+function checkRows(names, checks, stale) {
+  return names.map((name) => {
+    const value = checks[name];
+    let status = monitorBadge("Unknown", "");
+    if (value && !stale) {
+      if (value.ok === true) status = monitorBadge("Reachable", "running");
+      if (value.ok === false) status = monitorBadge("Failed", "failed");
+      if (Number.isFinite(value.signal_dbm)) status = monitorBadge("Measured", "succeeded");
+    }
+    return `<li><div><strong>${monitoringNames[name]}</strong><small>${escapeHtml(monitorDetail(value?.detail))}</small></div>${status}</li>`;
+  }).join("");
+}
+
+function monitorTrend(samples, key, title, unit) {
+  const hourAgo = Date.now() - 3600000;
+  const recent = samples.filter((point) => Date.parse(point.at) >= hourAgo);
+  const values = recent.map((point) => point[key]).filter(Number.isFinite);
+  if (values.length < 2) return `<div><h3>${title}</h3><p>Waiting for two readings.</p></div>`;
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  let penDown = false;
+  const path = recent.map((point) => {
+    if (!Number.isFinite(point[key])) {
+      penDown = false;
+      return "";
+    }
+    const x = (Date.parse(point.at) - hourAgo) / 3600000 * 300;
+    const y = maximum === minimum ? 23 : 42 - (point[key] - minimum) / (maximum - minimum) * 36;
+    const command = penDown ? "L" : "M";
+    penDown = true;
+    return `${command}${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  return `<div><h3>${title}</h3>
+    <svg class="monitor-trend" viewBox="0 0 300 48" preserveAspectRatio="none" role="img" aria-label="${title}, ${minimum} to ${maximum} ${unit} over the last hour">
+      <path class="trend-grid" d="M0 5H300 M0 23H300 M0 43H300"/>
+      <path class="trend-line" d="${path}"/>
+    </svg><small>${minimum} to ${maximum} ${unit}</small></div>`;
+}
+
+function incidentDuration(start, end) {
+  const seconds = Math.max(0, Math.floor((Date.parse(end) - Date.parse(start)) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+function incidentTimeline(report) {
+  const incidents = [...(monitor.period === "resolved" ? [] : report.active || []),
+    ...(monitor.period === "active" ? [] : report.history || [])];
+  return `<section class="panel section monitor-incidents" aria-labelledby="incidents-heading">
+    <div class="panel-title"><h2 id="incidents-heading">Incidents</h2>
+      <label class="monitor-filter">Show
+        <select id="incident-filter">
+          <option value="all" ${monitor.period === "all" ? "selected" : ""}>All incidents</option>
+          <option value="active" ${monitor.period === "active" ? "selected" : ""}>Active</option>
+          <option value="resolved" ${monitor.period === "resolved" ? "selected" : ""}>Resolved</option>
+        </select>
+      </label>
+    </div>
+    ${incidents.length ? `<ol class="incident-list">${incidents.map((event) => {
+      const start = event.started_at || event.confirmed_at;
+      const end = event.recovered_at || report.checked_at;
+      return `<li><div class="incident-summary"><strong>${escapeHtml(monitoringNames[event.name] || event.name)}</strong>
+        ${event.recovered_at ? monitorBadge("Resolved", "succeeded") : monitorBadge("Active", "failed")}</div>
+        <p>${escapeHtml(monitorDetail(event.detail))}</p>
+        <small>${escapeHtml(prettyTime(start))}${event.recovered_at ? ` → ${escapeHtml(prettyTime(end))}` : ""}
+          · ${escapeHtml(incidentDuration(start, end))}</small></li>`;
+    }).join("")}</ol>` : "<p>No recorded incidents match this view.</p>"}
+  </section>`;
+}
+
+function monitoring() {
+  const report = monitor.report;
+  const probe = monitor.probe;
+  const header = `<div class="line-heading monitor-heading"><div><h1>Status &amp; incidents</h1>
+    <p>Sharkoon connectivity and service availability.</p></div>
+    <button class="primary" id="run-diagnostics" type="button" aria-disabled="${monitor.running}">
+      ${icon("activity")} ${monitor.running ? "Running…" : "Run diagnostics"}</button></div>`;
+  const status = `<div role="status" class="monitor-feedback">${escapeHtml(monitor.running ? "Checking from the Sharkoon…" : monitor.runError ||
+    (probe ? `Diagnostics completed at ${prettyTime(probe.checked_at)}.` : ""))}</div>`;
+  if (!report?.checked_at && !probe) return header + status + unavailable(monitor.error || "Waiting for the first scheduled reading…");
+
+  const displayed = probe && Date.parse(probe.checked_at) >= (Date.parse(report?.checked_at) || 0) ? probe : report;
+  const readings = displayed.checks || {};
+  const stale = Date.now() - Date.parse(displayed.checked_at) > 150000;
+  const signal = readings["Signal Wi-Fi"];
+  const router = readings["Passerelle locale"];
+  const active = report?.active || [];
+  const problems = Object.values(readings).filter((value) => value.ok === false).length;
+  return header + status + `<div class="monitor-current">
+    <div>${stale ? monitorBadge("Stale", "working") : problems ? monitorBadge("Checks failed", "failed") : monitorBadge("Reachable", "running")}
+      <span>${displayed === probe ? "On-demand check" : "Scheduled check"} · ${escapeHtml(prettyTime(displayed.checked_at))}</span></div>
+    <span>${active.length} active ${active.length === 1 ? "incident" : "incidents"}</span>
+  </div>
+  ${monitor.error ? `<div class="banner">${escapeHtml(monitor.error)} Last saved results shown.</div>` : ""}
+  <div class="metrics section monitor-metrics">
+    ${metric("Wi-Fi signal", Number.isFinite(signal?.signal_dbm) ? `${signal.signal_dbm} dBm` : "—",
+      Number.isFinite(signal?.frequency_mhz) ? `${(signal.frequency_mhz / 1000).toFixed(2)} GHz` : "No wireless reading", "activity")}
+    ${metric("Router latency", Number.isFinite(router?.latency_ms) ? `${router.latency_ms} ms` : "—", "Round trip from Sharkoon", "activity")}
+  </div>
+  <div class="columns section monitor-columns">
+    <section class="panel"><h2>Connectivity</h2><ul class="monitor-checks">${checkRows(networkChecks, readings, stale)}</ul></section>
+    <section class="panel"><h2>Services</h2><ul class="monitor-checks">${checkRows(applicationChecks, readings, stale)}</ul>
+      <a class="text-link" href="#services">All services ↗</a></section>
+  </div>
+  <section class="panel section"><div class="panel-title"><h2>Last hour</h2></div>
+    <div class="monitor-trends">${monitorTrend(report?.samples || [], "router_ms", "Router latency", "ms")}
+      ${monitorTrend(report?.samples || [], "wifi_dbm", "Wi-Fi signal", "dBm")}</div>
+  </section>
+  ${incidentTimeline(report || {})}`;
+}
+
+const upkeep = {report: null, error: "", loading: false, at: 0};
+
+async function refreshMaintenance() {
+  if (!state.authenticated || getPage() !== "maintenance" || upkeep.loading ||
+      Date.now() - upkeep.at < 30000) return;
+  upkeep.loading = true;
+  upkeep.at = Date.now();
+  try {
+    const report = await request("/api/maintenance/status");
+    if (state.authenticated) {
+      upkeep.report = report;
+      upkeep.error = "";
+    }
+  } catch (error) {
+    if (error.status === 401) setSession(false);
+    upkeep.error = error.message;
+  } finally {
+    upkeep.loading = false;
+    if (state.authenticated && getPage() === "maintenance") {
+      const open = [...elements.view.querySelectorAll("details[open]")].map((row) => row.id);
+      const focus = document.activeElement?.id;
+      render();
+      for (const id of open) document.getElementById(id)?.setAttribute("open", "");
+      if (focus) document.getElementById(focus)?.focus({preventScroll: true});
+    }
+  }
+}
+
+function asGiB(bytes) {
+  return `${(bytes / 1073741824).toFixed(1)} GiB`;
+}
+
+function volumeRow(volume) {
+  const pct = Number(volume.percent) || 0;
+  const tone = pct >= 90 ? "failed" : pct >= 80 ? "working" : "running";
+  const status = pct >= 90 ? "Nearly full" : pct >= 80 ? "Review space" : "Available";
+  return `<li><div class="upkeep-row"><div><strong>${escapeHtml(volume.name)}</strong>
+      <small>${escapeHtml(volume.mount)} · ${escapeHtml(volume.type)}</small></div>
+    ${monitorBadge(status, tone)}</div>
+    <div class="upkeep-row upkeep-caption"><span>${asGiB(volume.available)} available</span><span>${pct}% used</span></div>
+    <progress value="${pct}" max="100" aria-label="${escapeHtml(volume.name)} disk usage">${pct}%</progress>
+    <small>${asGiB(volume.used)} used · ${asGiB(volume.total)} total</small></li>`;
+}
+
+function nvmeCard(disk) {
+  const error = disk.passed === false || disk.critical_warning > 0;
+  const status = error ? monitorBadge("SMART warning", "failed") :
+    disk.passed === true ? monitorBadge("SMART passed", "succeeded") : monitorBadge("Unavailable", "");
+  const present = (value, unit = "") => Number.isFinite(value) ? `${value}${unit}` : "—";
+  return `<section class="upkeep-disk"><div class="upkeep-row"><div>
+    <strong>${escapeHtml(disk.model || disk.device)}</strong><small>${escapeHtml(disk.device)}</small></div>${status}</div>
+    <dl class="upkeep-specs">
+      <div><dt>Temperature</dt><dd>${present(disk.temperature, " °C")}</dd></div>
+      <div><dt>Estimated endurance used</dt><dd>${present(disk.percentage_used, "%")}</dd></div>
+      <div><dt>Available spare</dt><dd>${present(disk.available_spare, "%")}</dd></div>
+      <div><dt>Recorded media errors</dt><dd>${present(disk.media_errors)}</dd></div>
+    </dl></section>`;
+}
+
+function packageList(updates) {
+  const packages = updates?.packages;
+  const securityCount = packages?.filter((item) => item.security).length || 0;
+  const aged = !updates?.catalog_at || Date.now() - Date.parse(updates.catalog_at) > 172800000;
+  const refreshedAt = updates?.catalog_at ? prettyTime(updates.catalog_at) : "";
+  return `<section class="panel section">
+    <div class="panel-title"><h2>System updates</h2>${aged ? monitorBadge("Catalog freshness limited", "working") : ""}</div>
+    <p>${refreshedAt ? `Ubuntu package catalog refreshed ${escapeHtml(refreshedAt)}.` : "The package catalog refresh date is unavailable."}</p>
+    ${!Array.isArray(packages) ? "<p>Package status is unavailable.</p>" :
+      packages.length === 0 ? "<p>No updates listed in the current catalog.</p>" :
+      `<details id="upkeep-packages" class="upkeep-details">
+       <summary id="upkeep-packages-toggle">${packages.length} available · ${securityCount} security</summary>
+       <ul class="upkeep-packages">${packages.map((item) => `<li>
+         <div class="upkeep-row"><strong>${escapeHtml(item.name)}</strong>
+           ${item.security ? monitorBadge("Security", "working") : ""}</div>
+         <small>${escapeHtml(item.installed)} → ${escapeHtml(item.candidate)}</small>
+       </li>`).join("")}</ul>
+      </details>`}
+   </section>`;
+}
+
+function maintenanceHistory(history) {
+  return `<section class="panel section"><h2>Package history</h2>
+    ${history.length ? history.map((entry, index) => {
+      const counts = Object.entries(entry.counts || {}).map(([name, count]) => `${count} ${name}${count === 1 ? "" : "s"}`).join(" · ");
+      return `<details id="upkeep-history-${index}" class="upkeep-details">
+        <summary id="upkeep-history-toggle-${index}">${escapeHtml(prettyTime(entry.at))}
+          <small>${escapeHtml(counts)}${entry.error ? " · reported errors" : ""}</small>
+        </summary>
+        <ul class="upkeep-packages">${entry.packages.map((item) => `<li>
+          <div class="upkeep-row"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.action)}</small></div>
+          <small>${escapeHtml(item.versions)}</small>
+        </li>`).join("")}</ul></details>`;
+    }).join("") : "<p>No completed package changes in the available logs.</p>"}
+  </section>`;
+}
+
+function maintenance() {
+  const report = upkeep.report;
+  const heading = '<div class="line-heading"><div><h1>Maintenance</h1><p>Storage, disk health and Ubuntu updates on the Sharkoon.</p></div></div>';
+  if (!report) return heading + unavailable(upkeep.error || "Loading the maintenance report…");
+  const stale = Date.now() - Date.parse(report.checked_at) > 2100000;
+  const packages = report.reboot.packages;
+  const reboot = report.reboot.required ? `<div class="banner upkeep-reboot" role="status"><div>
+      <strong>Restart required by Ubuntu</strong>
+      ${packages.length ? `<p>${packages.map(escapeHtml).join(", ")}</p>` : ""}</div>
+      ${monitorBadge("Restart required", "working")}</div>` : "";
+  return heading + `<div class="monitor-current"><div>${stale ? monitorBadge("Stale report", "working") : monitorBadge("Report available", "running")}
+    <span>Checked ${escapeHtml(prettyTime(report.checked_at))}</span></div>
+    <span>Last boot ${escapeHtml(prettyTime(report.boot_at))} · Kernel ${escapeHtml(report.kernel)}</span></div>
+    ${upkeep.error ? `<div class="banner">${escapeHtml(upkeep.error)} Last saved report shown.</div>` : ""}
+    ${reboot}
+    <div class="columns monitor-columns">
+      <section class="panel"><h2>Storage capacity</h2>
+        ${report.volumes.length ? `<ul class="upkeep-volumes">${report.volumes.map(volumeRow).join("")}</ul>` : "<p>No mounted volumes available.</p>"}</section>
+      <section class="panel"><h2>NVMe health</h2>
+        ${report.disks.length ? report.disks.map(nvmeCard).join("") : "<p>No NVMe disk readings available.</p>"}</section>
+    </div>
+    ${packageList(report.updates)}
+    ${maintenanceHistory(report.history || [])}`;
+}
+
 function render() {
   const page = getPage();
   document.querySelectorAll("[data-page]").forEach((item) => {
     if (item.dataset.page === page) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   });
-  elements.view.innerHTML = state.data ? ({overview, services, storage, network, instances, scenarios, labs, apps, catalog, activity})[page](state.data) :
+  elements.view.innerHTML = page === "monitoring" ? monitoring() : page === "maintenance" ? maintenance() : state.data ? ({overview, services, storage, network, instances, scenarios, labs, apps, catalog, activity})[page](state.data) :
     '<section class="panel"><p>Connecting to the hypervisor…</p></section>';
   filterRows();
-  refreshLab();
+  if (page === "monitoring") refreshMonitoring();
+  else if (page === "maintenance") refreshMaintenance();
+  else refreshLab();
 }
 
 function openDialog(title, html, confirm, handler, destructive = false) {
@@ -529,7 +851,18 @@ async function showLogs(name) {
   }
 }
 
+elements.view.addEventListener("change", (event) => {
+  if (event.target.id === "incident-filter") {
+    monitor.period = event.target.value;
+    updateMonitoring();
+  }
+});
+
 elements.view.addEventListener("click", (event) => {
+  if (event.target.closest("#run-diagnostics")) {
+    runDiagnostics();
+    return;
+  }
   const trigger = event.target.closest("button");
   if (!trigger || !state.data) return;
   if (trigger.dataset.logs) {
@@ -623,6 +956,8 @@ elements.logout.addEventListener("click", async () => {
 window.addEventListener("hashchange", () => { if (state.authenticated) render(); });
 window.setInterval(refresh, 4000);
 window.setInterval(refreshLab, 16000);
+window.setInterval(refreshMonitoring, 30000);
+window.setInterval(refreshMaintenance, 60000);
 document.body.classList.toggle("demo-mode", Boolean(window.sharkDemoRequest));
 request("/api/session").then(async (session) => {
   setSession(session.authenticated);
