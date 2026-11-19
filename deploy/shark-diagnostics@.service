@@ -1,0 +1,15 @@
+[Unit]
+Description=Shark monitoring request
+
+[Service]
+User=bkh
+EnvironmentFile=-/etc/shark-cloud/diagnostics
+ExecStart=/usr/bin/python3 /usr/local/lib/shark-diagnostics/diagnostics.py --serve-request
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+RuntimeMaxSec=52

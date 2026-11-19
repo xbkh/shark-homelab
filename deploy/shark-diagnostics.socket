@@ -1,0 +1,14 @@
+[Unit]
+Description=Private socket for the Shark monitoring collector
+
+[Socket]
+ListenStream=/run/shark-diagnostics.sock
+Accept=yes
+SocketUser=root
+SocketGroup=shark-cloud
+SocketMode=0660
+MaxConnections=5
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

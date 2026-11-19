@@ -1,0 +1,26 @@
+[Unit]
+Description=Shark Cloud private compute console
+After=network-online.target libvirtd.service virtqemud.socket
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=shark-cloud
+Group=shark-cloud
+SupplementaryGroups=libvirt
+WorkingDirectory=/opt/shark-cloud
+EnvironmentFile=/etc/shark-cloud/config
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /opt/shark-cloud/server.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/shark-cloud /var/lib/libvirt/images/shark-cloud
+
+[Install]
+WantedBy=multi-user.target
