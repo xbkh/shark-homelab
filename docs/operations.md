@@ -123,7 +123,7 @@ The gateway monitors the host and the services around the virtual machines, so o
 
 **Settings.** Copy `deploy/homelab.example.json` to `/etc/shark-cloud/homelab.json` and list your own services (`check` is the URL probed, `link` the address opened from the console) and disks (a path, shown only when it is a mount point). `docker_url` defaults to `http://127.0.0.1:2375`. `backups_dir` is optional: a folder that holds one dated folder per backup (`2026-11-19`), plus `in-progress` while one runs. The gateway runs sandboxed without access to home directories, so point `backups_dir` at a folder it can read.
 
-**Docker proxy.** `deploy/docker-proxy/compose.yml` runs the Tecnativa Docker socket proxy on `127.0.0.1:2375`. It allows listing, logs and restarts and nothing else, and only processes on the host can reach it.
+**Docker proxy.** `deploy/docker-proxy/compose.yml` runs the Tecnativa Docker socket proxy on `127.0.0.1:2375`. It answers container listing, logs and restarts, and refuses images, volumes, networks and exec sessions. The image only honours restarts when write methods are on, so it also accepts container creation. Only processes on the host can reach it, and the service account that uses it is as privileged as the one that controls libvirt.
 
 **Secrets.** Three optional secrets live in files readable only by the service account, and the gateway never logs them: `ntfy-topic` for push alerts, `netbird-token` for the VPN peer list and `healthcheck-url` for the dead man's switch. Store one with `sudo bash deploy/set-secret.sh ntfy-topic`, which reads it without echo. A missing file simply leaves the feature off, and the Alerts panel shows only the first three characters of the topic.
 

@@ -87,7 +87,7 @@ More detail: [operations guide](docs/operations.md) and [verified results and in
 - The console binds to a VPN address or loopback and uses HTTP inside that encrypted tunnel. Do not expose it to the Internet.
 - The browser session expires after eight hours. The operator key is stored hashed and is never logged.
 - The host desktop is shared by a VNC server that listens on loopback only. Its random password is readable only by the service account and handed to the browser after the console session check, and one desktop window can be open at a time.
-- Container restarts go through a Docker proxy that allows listing, logs and restarts only, listens on loopback, and refuses to restart Shark's own containers.
+- Container restarts go through a Docker socket proxy that listens on loopback, refuses images, volumes, networks and exec sessions, and cannot be used by the console to restart Shark's own containers. The proxy image needs write calls enabled for restarts, so the service account is treated as privileged.
 - The ntfy topic, the VPN token and the heartbeat URL are optional secrets stored in root-owned files that only the service can read.
 - A separate deployment key lets the control plane configure guests it deploys applications and scenarios on. It is readable only by the service account.
 - Generated passwords are shown once and stored only on the guest, in files readable by root or Administrators. Windows answer files are deleted from the guest after setup.
