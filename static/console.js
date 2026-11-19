@@ -52,7 +52,8 @@ function simulated(vm, mode) {
   pane.append(heading, boot, prompt);
   screen.append(pane);
   status.textContent = "Simulated session";
-  help.textContent = "The private workspace connects directly to the hypervisor. This preview has no connection to a guest.";
+  help.textContent = vm.id === "desktop" ? "The private workspace opens the real desktop of the server. This preview has no connection to it." :
+    "The private workspace connects directly to the hypervisor. This preview has no connection to a guest.";
 }
 
 async function graphics(vm, current) {

@@ -35,6 +35,8 @@ The private deployment runs on a Sharkoon server (Ryzen 5 2400G, 32 GB RAM, one 
 | ![Scenarios page with the Active Directory and cybersecurity scenarios](docs/screenshots/scenarios.png) | ![Lab networks page](docs/screenshots/labs.png) |
 | **Applications** | **Operations** |
 | ![One-click applications](docs/screenshots/apps.png) | ![Operation history](docs/screenshots/operations.png) |
+| **Home lab: services, containers and alerts** | **Remote desktop of the host** |
+| ![Services page with availability checks, containers and alerts](docs/screenshots/services.png) | ![Desktop page](docs/screenshots/desktop.png) |
 
 ## Try the demo
 
