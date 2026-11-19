@@ -10,11 +10,12 @@ import pty
 import re
 import socket
 import time
-from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, WSMsgType, web
 import libvirt
+
+from homelab import HomeLab, load_config, read_secret
 
 
 ROOT = Path(__file__).resolve().parent
@@ -23,7 +24,7 @@ COMPUTE_PATH = re.compile(r"/api/(session|logout|overview|scenarios(?:/[0-9a-f-]
 LOG = logging.getLogger("shark.console")
 MONITOR_SOCKET = "/run/shark-diagnostics.sock"
 MAINTENANCE_REPORT = Path("/var/lib/shark-maintenance/report.json")
-SHARK_READS = {"status", "backups", "vpn", "history"}
+LAB_READS = {"status", "backups", "vpn", "history", "config", "notify"}
 VM_PATH = r"{vm:[0-9a-f-]{36}}"
 
 
@@ -84,39 +85,47 @@ async def compute_api(request):
         return response
 
 
-async def shark_api(request):
+async def lab_api(request):
+    """Home-lab status, served by the workspace itself under the same session as the console."""
     if not await authenticated(request):
         raise web.HTTPUnauthorized()
-    resource = request.match_info.get("resource")
-    container = request.match_info.get("container")
-    if resource in SHARK_READS:
-        path = "/api/" + resource
-    elif container:
-        path = f"/api/containers/{container}/logs?tail=120"
-    else:
-        raise web.HTTPNotFound()
-    app = request.app
-    cache = app["shark_session"]
-    async with app["shark_lock"]:
-        if not cache["token"] or cache["expires"] < time.monotonic():
-            async with app["http"].post(
-                app["shark_url"] + "/api/login", json={"password": app["shark_password"]},
-            ) as reply:
-                cookie = reply.cookies.get("shark_session")
-                if reply.status != 200 or not cookie:
-                    raise web.HTTPServiceUnavailable(reason="Shark monitoring authentication failed.")
-                cache["token"] = cookie.value
-                cache["expires"] = time.monotonic() + 1800
-        token = cache["token"]
-    async with app["http"].get(app["shark_url"] + path, cookies={"shark_session": token}) as reply:
-        if reply.status == 401:
-            async with app["shark_lock"]:
-                if cache["token"] == token:
-                    cache["token"] = ""
-            raise web.HTTPServiceUnavailable(reason="Shark monitoring session is refreshing.")
-        if reply.status != 200:
-            raise web.HTTPServiceUnavailable(reason="Shark monitoring is unavailable.")
-        return web.json_response(await reply.json())
+    lab = request.app["lab"]
+    method, resource, container = request.method, request.match_info.get("resource"), request.match_info.get("container")
+    try:
+        if container and request.path.endswith("/logs"):
+            return web.json_response(await lab.container_logs(container, int(request.query.get("tail", 120))))
+        if container and method == "POST":
+            await lab.restart_container(container)
+            return web.json_response({"ok": True})
+        if method == "POST" and resource == "notify/test":
+            if not await lab.notify("Shark: test", "Notifications work.", 3, ["bell"]):
+                raise web.HTTPBadGateway(reason="The notification could not be sent. Check the ntfy topic and server.")
+            return web.json_response({"ok": True})
+        if method == "GET" and resource in LAB_READS:
+            if resource == "status":
+                return web.json_response(await lab.collect())
+            if resource == "history":
+                return web.json_response(list(lab.history))
+            if resource == "backups":
+                return web.json_response(await asyncio.to_thread(lab.backups))
+            if resource == "vpn":
+                return web.json_response(await lab.vpn())
+            if resource == "config":
+                return web.json_response(lab.public_config())
+            return web.json_response(lab.notify_status())
+    except ValueError as error:
+        raise web.HTTPBadRequest(reason=str(error)) from None
+    except PermissionError as error:
+        raise web.HTTPForbidden(reason=str(error)) from None
+    except RuntimeError as error:
+        raise web.HTTPBadGateway(reason=str(error)) from None
+    raise web.HTTPNotFound()
+
+
+async def lab_lifecycle(app):
+    await app["lab"].start()
+    yield
+    await app["lab"].stop()
 
 
 async def monitoring_api(request):
@@ -330,9 +339,16 @@ async def demo(request):
 async def asset(request):
     name = request.match_info["name"]
     if name not in {"app.js", "styles.css", "favicon.svg", "hero.webp", "display.woff2", "body.woff2",
-                    "console.js", "demo.js"}:
+                    "console.js", "demo.js", "manifest.webmanifest", "sw.js", "icon-180.png", "icon-192.png",
+                    "icon-512.png"}:
         raise web.HTTPNotFound()
-    return web.FileResponse(ROOT / ("demo" if request.path.startswith("/demo/") else "static") / name)
+    response = web.FileResponse(ROOT / ("demo" if request.path.startswith("/demo/") else "static") / name)
+    if name == "manifest.webmanifest":
+        response.content_type = "application/manifest+json"
+    elif name == "sw.js":
+        response.content_type = "application/javascript"
+        response.headers["Service-Worker-Allowed"] = "/"
+    return response
 
 
 async def http_client(app):
@@ -348,24 +364,25 @@ def main():
     app = web.Application(middlewares=[guard], client_max_size=4096)
     app["hosts"] = {f"{bind}:{port}", f"localhost:{port}", f"127.0.0.1:{port}"}
     app["hosts"].update(filter(None, os.environ.get("SHARK_CLOUD_HOSTS", "").split(",")))
-    app["shark_url"] = os.environ["SHARK_LEGACY_URL"].rstrip("/")
-    endpoint = urlsplit(app["shark_url"])
-    if endpoint.scheme != "http" or not endpoint.hostname or endpoint.username or endpoint.query:
-        raise ValueError("Invalid Shark upstream address.")
-    app["shark_password"] = Path(os.environ["SHARK_LEGACY_PASSWORD_FILE"]).read_text().strip()
-    app["shark_session"] = {"token": "", "expires": 0}
-    app["shark_lock"] = asyncio.Lock()
+    app["lab"] = HomeLab(
+        load_config(os.environ.get("SHARK_HOMELAB_CONFIG", "/etc/shark-cloud/homelab.json")),
+        ntfy_topic=read_secret(os.environ.get("SHARK_NTFY_TOPIC_FILE", "/etc/shark-cloud/ntfy-topic")),
+        netbird_token=read_secret(os.environ.get("SHARK_NETBIRD_TOKEN_FILE", "/etc/shark-cloud/netbird-token")),
+        healthcheck_url=read_secret(os.environ.get("SHARK_HEALTHCHECK_URL_FILE", "/etc/shark-cloud/healthcheck-url")))
     app["monitor_run"] = {"busy": False, "next": 0}
     app["connections"] = set()
     app.cleanup_ctx.append(http_client)
+    app.cleanup_ctx.append(lab_lifecycle)
     app.router.add_get("/", index)
     app.router.add_get("/demo/", demo)
     app.router.add_get("/demo/{name}", asset)
     app.router.add_get("/vendor/novnc/core/{file:.*}", novnc_core)
     app.router.add_static("/vendor/novnc/vendor/", "/usr/share/novnc/vendor")
     app.router.add_static("/vendor/xterm/", "/usr/share/javascript/xterm")
-    app.router.add_get(r"/api/homelab/containers/{container:[A-Za-z0-9_.-]{1,128}}/logs", shark_api)
-    app.router.add_get("/api/homelab/{resource}", shark_api)
+    app.router.add_get(r"/api/homelab/containers/{container:[A-Za-z0-9_.-]{1,128}}/logs", lab_api)
+    app.router.add_post(r"/api/homelab/containers/{container:[A-Za-z0-9_.-]{1,128}}/restart", lab_api)
+    app.router.add_post(r"/api/homelab/{resource:notify/test}", lab_api)
+    app.router.add_get("/api/homelab/{resource}", lab_api)
     app.router.add_get("/api/monitoring/status", monitoring_api)
     app.router.add_post("/api/monitoring/run", monitoring_api)
     app.router.add_get("/api/maintenance/status", maintenance_api)

@@ -2,21 +2,22 @@
 
 ## Done
 
-- Dashboard, services, containers, VPN, cloud and streaming pages.
-- Black and yellow design system with inline icons and self-hosted fonts.
-- Push alerts through ntfy and a Healthchecks.io heartbeat.
-- Container log viewer and backup status page.
+- Virtual machines on KVM: Ubuntu, Kali, Windows Server 2025, Windows 10 and Windows 11.
+- One-click applications and multi-instance scenarios (Active Directory enterprise, cybersecurity lab).
+- Isolated lab networks, snapshots, backups, load graphs and a security events log.
+- Home-lab monitoring in the same console: host metrics, service checks, containers, disks, backups, VPN peers.
+- Push alerts through ntfy and an external dead man's switch.
+- Installable app (PWA) and browser consoles (noVNC, serial).
 
 ## Next
 
-- **Browser desktop**: embed a Moonlight web client so the host desktop opens inside Shark.
-- **Cloud backup**: scheduled copy of Nextcloud and Immich data to a second disk (the Cloud page already shows the status of the workstation backups).
-- **HTTPS**: put Shark behind a TLS proxy (Caddy with an internal CA) so the service worker and offline mode work.
-- **API integrations**: Nextcloud and Immich usage (storage, photo counts) using their API keys.
-- **Persistent history**: store samples in SQLite to keep weeks of graphs.
-- **Internationalisation**: English and French UI.
+- **Remote desktop of the host** in the browser, next to the VM consoles.
+- **HTTPS** behind a TLS proxy so the service worker and offline mode work everywhere.
+- **Persistent history** of host metrics in SQLite, to keep weeks of graphs.
+- **Off-host backups** of VM disks to a second disk or machine.
+- **Multi-user accounts** with per-person quotas, if more than one operator ever needs access.
 
 ## Considered and rejected
 
-- **Native iOS app (IPA)**: building requires macOS and Xcode, and installing without a paid Apple developer account expires every 7 days. The PWA covers the need for free.
-- **Custom VPN or cloud implementation**: NetBird (WireGuard) and Nextcloud/Immich are mature and audited; Shark wraps them instead of replacing them.
+- **Native iOS app**: building needs macOS and Xcode, and sideloaded apps expire every 7 days. The installable web app covers the need.
+- **Custom VPN or cloud storage**: NetBird (WireGuard) and Nextcloud or Immich are mature and audited. Shark wraps them and does not replace them.

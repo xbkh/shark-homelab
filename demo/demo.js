@@ -102,6 +102,7 @@
     backups: {available: true, snapshots: ["2026-11-12", "2026-11-13"], last: {name: "2026-11-13", age_h: 8}},
     vpn: {configured: true, peers: [{name: "Demo operator", ip: "192.0.2.10", connected: true}]},
     history: [8, 11, 22, 17, 13, 10, 42, 30, 25, 12, 20, 18].map((cpu) => ({cpu})),
+    notify: {configured: true, server: "https://ntfy.sh", topic: "sha\u2026"},
   };
   let nextAddress = 23;
   let serial = 0;
@@ -167,6 +168,8 @@
       return {checked_at, checks};
     }
     if (path === "/api/maintenance/status") return sampleMaintenance();
+    if (path === "/api/homelab/notify/test") return {ok: true};
+    if (path.startsWith("/api/homelab/containers/") && path.endsWith("/restart")) return {ok: true};
     if (path.startsWith("/api/homelab/containers/")) {
       return {log: "[demo] Container started\n[demo] Health check returned HTTP 200\n"};
     }

@@ -303,12 +303,12 @@ async function refreshLab() {
   state.labAt = Date.now();
   const pages = ["overview", "services", "storage", "network"];
   try {
-    const results = await Promise.allSettled(["status", "backups", "vpn", "history"].map(
+    const results = await Promise.allSettled(["status", "backups", "vpn", "history", "notify"].map(
       (resource) => request("/api/homelab/" + resource)
     ));
     if (!state.authenticated) return;
-    const [status, backups, vpn, history] = results.map((result) => result.status === "fulfilled" ? result.value : null);
-    state.lab = {status, backups, vpn, history};
+    const [status, backups, vpn, history, notify] = results.map((result) => result.status === "fulfilled" ? result.value : null);
+    state.lab = {status, backups, vpn, history, notify};
     state.labError = status ? "" : "Live home-lab metrics are unavailable. Compute operations are still available.";
   } finally {
     state.labUpdating = false;
@@ -362,9 +362,19 @@ function services() {
     <div><section class="panel"><h2>CPU history</h2><p>Host usage · ${escapeHtml(data.host?.cpu ?? "—")}% now</p>
     ${sparkline(state.lab.history)}</section><section class="panel section"><h2>Active checks</h2><ul class="job-list">
     ${checks.map((check) => `<li><span>${escapeHtml(check.text)}</span>${badge(check.level === "ok" ? "succeeded" : "error")}</li>`).join("")}</ul></section></div></div>
-    <section class="panel section"><h2>Containers</h2><div class="table-scroll"><table><thead><tr><th>Name</th><th>State</th><th>Image</th><th>Status</th><th>Logs</th></tr></thead><tbody>
-    ${(data.containers || []).map((c) => `<tr><td>${escapeHtml(c.name)}</td><td>${badge(c.state)}</td><td><code>${escapeHtml(c.image)}</code></td><td>${escapeHtml(c.status)}</td><td><button type="button" data-logs="${escapeHtml(c.name)}">View</button></td></tr>`).join("")}
-    </tbody></table></div></section>`;
+    <section class="panel section"><h2>Containers</h2><div class="table-scroll"><table><thead><tr><th>Name</th><th>State</th><th>Image</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+    ${(data.containers || []).map((c) => `<tr><td>${escapeHtml(c.name)}</td><td>${badge(c.state)}</td><td><code>${escapeHtml(c.image)}</code></td><td>${escapeHtml(c.status)}</td><td><div class="table-actions"><button type="button" data-logs="${escapeHtml(c.name)}">Logs</button>${/^shark|dockerproxy/.test(c.name) ? "" : `<button type="button" data-restart="${escapeHtml(c.name)}">Restart</button>`}</div></td></tr>`).join("")}
+    </tbody></table></div></section>
+    <section class="panel section"><h2>Alerts</h2>${notifyPanel()}</section>`;
+}
+
+function notifyPanel() {
+  const notify = state.lab?.notify;
+  if (!notify) return "<p>Notification status is unavailable.</p>";
+  return notify.configured ?
+    `<p>Push alerts go to the ntfy topic <code>${escapeHtml(notify.topic)}</code> on ${escapeHtml(notify.server)}. A problem that lasts two checks sends a notification, and so does its resolution.</p>
+    <div class="table-actions"><button type="button" data-notify-test>Send a test notification</button></div>` :
+    "<p>Push alerts are not configured. Add an ntfy topic to enable them.</p>";
 }
 
 function storage() {
@@ -869,6 +879,19 @@ elements.view.addEventListener("click", (event) => {
     showLogs(trigger.dataset.logs);
     return;
   }
+  if (trigger.dataset.restart) {
+    const name = trigger.dataset.restart;
+    openDialog(`Restart ${name}?`, "<p>The container restarts and its service is unavailable for a moment.</p>", "Restart", async () => {
+      await request(`/api/homelab/containers/${encodeURIComponent(name)}/restart`, {});
+      state.labAt = 0;
+      return `${name} is restarting.`;
+    });
+    return;
+  }
+  if (trigger.hasAttribute("data-notify-test")) {
+    request("/api/homelab/notify/test", {}).then(() => toast("Test notification sent."), (error) => toast(error.message));
+    return;
+  }
   if (trigger.hasAttribute("data-create")) create(trigger.dataset.create);
   if (trigger.hasAttribute("data-lab-create")) createLab();
   if (trigger.dataset.app) create(undefined, trigger.dataset.app);
@@ -966,3 +989,8 @@ request("/api/session").then(async (session) => {
     await refresh();
   }
 }).catch(() => connection("The control plane is currently unavailable."));
+
+// Offline-ready shell and installable app. Service workers need a secure context, so this is best effort.
+if ("serviceWorker" in navigator && !window.sharkDemoRequest) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}

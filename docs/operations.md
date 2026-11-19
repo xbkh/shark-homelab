@@ -117,6 +117,20 @@ Passwords created with a scenario's instances are held in memory only and return
 
 The Operations page lists the latest sign-ins, failed attempts, lockouts and sign-outs of the console, from the `audit` table, which keeps 500 events. Operations on instances are in the operation history above it. When the console runs behind the gateway, the client address shown is the gateway's loopback address.
 
+## Home-lab monitoring and alerts
+
+The gateway monitors the host and the services around the virtual machines, so one console and one login cover everything. It samples CPU, memory, temperature, network and load every 15 seconds and keeps one hour. Every few seconds it also probes the services listed in `/etc/shark-cloud/homelab.json`, reads the container list from a Docker API proxy, reports disk usage and the age of the last laptop backup, and turns the results into a list of checks. The Services page shows them and lets you read a container's logs or restart it. Containers whose name starts with `shark` and the proxy itself cannot be restarted from the console.
+
+**Settings.** Copy `deploy/homelab.example.json` to `/etc/shark-cloud/homelab.json` and list your own services (`check` is the URL probed, `link` the address opened from the console) and disks (a path, shown only when it is a mount point). `docker_url` defaults to `http://127.0.0.1:2375`. `backups_dir` is optional: a folder that holds one dated folder per backup (`2026-11-19`), plus `in-progress` while one runs. The gateway runs sandboxed without access to home directories, so point `backups_dir` at a folder it can read.
+
+**Docker proxy.** `deploy/docker-proxy/compose.yml` runs the Tecnativa Docker socket proxy on `127.0.0.1:2375`. It allows listing, logs and restarts and nothing else, and only processes on the host can reach it.
+
+**Secrets.** Three optional secrets live in files readable only by the service account, and the gateway never logs them: `ntfy-topic` for push alerts, `netbird-token` for the VPN peer list and `healthcheck-url` for the dead man's switch. Store one with `sudo bash deploy/set-secret.sh ntfy-topic`, which reads it without echo. A missing file simply leaves the feature off, and the Alerts panel shows only the first three characters of the topic.
+
+**Alerts.** A problem that lasts two checks in a row (about a minute) sends one notification through ntfy, and another when it clears. Install the ntfy app, subscribe to the topic and use Send a test notification on the Services page. For a "server offline" alert, create a one-minute check on Healthchecks.io, add the ntfy integration to it and store its ping URL as `healthcheck-url`: the gateway pings it every minute, so silence means the host, Docker or Shark is down.
+
+**Install on a phone.** With the VPN on, open the console in the phone browser and use Share, Add to Home Screen. The web app manifest and icons are served by the gateway. Offline mode needs HTTPS, so it works only on `localhost` for now.
+
 ## Snapshots and load graphs
 
 Choose Snapshots next to a running or stopped guest to create, restore or delete a snapshot. Libvirt stores it inside the guest disk. A snapshot of a running guest includes its memory, so restoring it returns to the exact running state. Each instance keeps at most five snapshots. Deleting an instance also deletes its snapshots. Windows 11 guests have a virtual TPM and UEFI firmware, so libvirt may refuse a snapshot for them. Snapshots share the disk with the guest: they are not backups, and they do not protect against losing the host.

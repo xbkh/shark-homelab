@@ -1,0 +1,14 @@
+# Read-mostly Docker API for the workspace: it can list, read logs of and restart containers, and nothing else.
+# It listens on loopback only, so only services on this host can reach it.
+services:
+  dockerproxy:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      POST: 1
+      ALLOW_RESTARTS: 1
+    ports:
+      - "127.0.0.1:2375:2375"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro

@@ -11,7 +11,7 @@ import sys
 
 page = Path(sys.argv[1])
 body = page.read_text()
-for asset in ("favicon.svg", "styles.css", "app.js", "console.js"):
+for asset in ("favicon.svg", "styles.css", "app.js", "console.js", "manifest.webmanifest", "icon-180.png"):
     body = body.replace(f'="/{asset}"', f'="./{asset}"')
 body = body.replace('<script src="./app.js" defer>', '<script src="./demo.js" defer></script>\n  <script src="./app.js" defer>')
 body = body.replace('<header class="top">', '<div class="demo-disclosure">PORTFOLIO DEMO <span>Simulated data · No connection to the private lab</span></div>\n<header class="top">')
