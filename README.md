@@ -23,6 +23,7 @@ The private deployment runs on a Sharkoon server (Ryzen 5 2400G, 32 GB RAM, one 
 | Consoles | noVNC and serial consoles in the browser. The graphics device uses a libvirt file descriptor, so it has no listening port. |
 | Home lab | Host CPU, memory, temperature and network, service availability checks, Docker containers with logs and restart, disk usage, laptop backup status and VPN peers, built into the console. |
 | Alerts | Push notifications through ntfy when a problem lasts two checks and when it clears, and an external dead man's switch that rings when the host or Shark goes silent. |
+| Desktop | The graphical desktop of the server itself, in the browser through noVNC, next to the virtual machine consoles. |
 | App | Installs on a phone from the browser, with a web app manifest and icons. |
 | Monitoring | Network and application probes, response history, an incident timeline and on-demand diagnostics. |
 | Maintenance | Storage capacity, NVMe SMART data, available packages, reboot status and update history. |
@@ -58,6 +59,7 @@ flowchart LR
   H -->|push| N[ntfy and Healthchecks]
   GW --> M[Diagnostics and maintenance collectors]
   GW -->|authenticated WebSocket| L
+  GW -->|WebSocket bridge, loopback VNC| X[Host desktop]
   API --> DB[(SQLite: inventory, jobs, scenarios)]
   API --> W1[Lifecycle worker]
   API --> W2[Configuration worker]
@@ -84,6 +86,7 @@ More detail: [operations guide](docs/operations.md) and [verified results and in
 - The service runs as a dedicated account with libvirt access, which is privileged. It is built for a private lab and is not a tenant boundary.
 - The console binds to a VPN address or loopback and uses HTTP inside that encrypted tunnel. Do not expose it to the Internet.
 - The browser session expires after eight hours. The operator key is stored hashed and is never logged.
+- The host desktop is shared by a VNC server that listens on loopback only. Its random password is readable only by the service account and handed to the browser after the console session check, and one desktop window can be open at a time.
 - Container restarts go through a Docker proxy that allows listing, logs and restarts only, listens on loopback, and refuses to restart Shark's own containers.
 - The ntfy topic, the VPN token and the heartbeat URL are optional secrets stored in root-owned files that only the service can read.
 - A separate deployment key lets the control plane configure guests it deploys applications and scenarios on. It is readable only by the service account.
@@ -100,6 +103,7 @@ More detail: [operations guide](docs/operations.md) and [verified results and in
 | `scenarios.py` | Multi-instance scenarios and their orchestration |
 | `gateway.py` | Workspace gateway: session check, route whitelist, console WebSockets, home-lab routes |
 | `homelab.py` | Host metrics, service probes, containers, backups, VPN peers, alerts |
+| `desktop.py` | WebSocket bridge to the loopback VNC server of the host desktop |
 | `static/` | Operator console (plain JavaScript, no build step) |
 | `demo/` | Static portfolio demo with simulated data |
 | `blueprints/` | Ansible playbooks behind the one-click applications |

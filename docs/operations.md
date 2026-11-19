@@ -131,6 +131,14 @@ The gateway monitors the host and the services around the virtual machines, so o
 
 **Install on a phone.** With the VPN on, open the console in the phone browser and use Share, Add to Home Screen. The web app manifest and icons are served by the gateway. Offline mode needs HTTPS, so it works only on `localhost` for now.
 
+## Remote desktop of the host
+
+The Desktop page opens the graphical session of the server itself in the browser, using the same noVNC client as the virtual machine consoles. The gateway bridges the WebSocket to a VNC server that listens on `127.0.0.1:5900` only, so nothing else on the network can reach it. Opening the desktop needs the console session, the same page origin and a free slot: one desktop window at a time, for at most 30 minutes, and it closes when the session ends.
+
+Setup on the desktop machine, as the desktop user and not as root: install `tigervnc-scraping-server` (it provides `x0vncserver`, which shares an existing X11 session), then run `bash deploy/setup-desktop.sh`. The script creates a random eight-character VNC password in `~/.vnc/shark-passwd`, adds a login autostart entry that starts the server on loopback, and stores the same password in `/etc/shark-cloud/desktop-password`, readable only by the service account. The console fetches that password after the session check and gives it to noVNC, so you never type it. Set `SHARK_DESKTOP_VNC` and `SHARK_DESKTOP_PASSWORD_FILE` in `/etc/shark-cloud/gateway` to use other values. The gateway refuses a VNC address that is not loopback.
+
+Anything done in the desktop happens on the real machine, and a locked screen needs the user password. Shark's game streaming keeps working: both tools read the same screen.
+
 ## Snapshots and load graphs
 
 Choose Snapshots next to a running or stopped guest to create, restore or delete a snapshot. Libvirt stores it inside the guest disk. A snapshot of a running guest includes its memory, so restoring it returns to the exact running state. Each instance keeps at most five snapshots. Deleting an instance also deletes its snapshots. Windows 11 guests have a virtual TPM and UEFI firmware, so libvirt may refuse a snapshot for them. Snapshots share the disk with the guest: they are not backups, and they do not protect against losing the host.

@@ -21,7 +21,7 @@ const icon = (name) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" 
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[char]));
-const pages = new Set(["overview", "services", "storage", "network", "instances", "scenarios", "labs", "apps", "catalog", "activity", "monitoring", "maintenance"]);
+const pages = new Set(["overview", "services", "storage", "network", "instances", "scenarios", "labs", "apps", "catalog", "activity", "monitoring", "maintenance", "desktop"]);
 const getPage = () => pages.has(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
 const state = { data: null, lab: null, labError: "", labUpdating: false, labAt: 0, authenticated: false, refreshing: false, filter: "", handler: null, toastTimer: null };
 const badge = (text) => `<span class="badge ${escapeHtml(text)}"><i></i>${escapeHtml(text)}</span>`;
@@ -375,6 +375,28 @@ function notifyPanel() {
     `<p>Push alerts go to the ntfy topic <code>${escapeHtml(notify.topic)}</code> on ${escapeHtml(notify.server)}. A problem that lasts two checks sends a notification, and so does its resolution.</p>
     <div class="table-actions"><button type="button" data-notify-test>Send a test notification</button></div>` :
     "<p>Push alerts are not configured. Add an ntfy topic to enable them.</p>";
+}
+
+function desktop() {
+  return `<div class="line-heading"><div><h1>Desktop</h1><p>The desktop of the Sharkoon itself, in your browser.</p></div></div>
+    <section class="panel"><h2>Remote desktop</h2>
+    <p>Open the server's graphical session to use its applications, change settings or watch a game stream, without leaving the console. The connection goes through the same private session as the virtual machine consoles and the server's desktop sharing service is reachable only from the server itself.</p>
+    <div class="table-actions"><button type="button" class="primary" data-desktop-open id="desktop-open" disabled>Open desktop</button><span id="desktop-state" class="muted">Checking the desktop sharing service…</span></div></section>`;
+}
+
+async function updateDesktop() {
+  const label = $("#desktop-state");
+  const open = $("#desktop-open");
+  if (!label || !open) return;
+  try {
+    const status = await request("/api/desktop/status");
+    if (!$("#desktop-state")) return;
+    open.disabled = !(status.available && status.configured);
+    label.textContent = status.available ? (status.configured ? "Desktop sharing is running." : "Desktop sharing runs, but no password is configured on the server.") :
+      "Desktop sharing is not running on the server.";
+  } catch (error) {
+    if ($("#desktop-state")) label.textContent = "The desktop status could not be read.";
+  }
 }
 
 function storage() {
@@ -734,12 +756,13 @@ function render() {
     if (item.dataset.page === page) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   });
-  elements.view.innerHTML = page === "monitoring" ? monitoring() : page === "maintenance" ? maintenance() : state.data ? ({overview, services, storage, network, instances, scenarios, labs, apps, catalog, activity})[page](state.data) :
+  elements.view.innerHTML = page === "monitoring" ? monitoring() : page === "maintenance" ? maintenance() : page === "desktop" ? desktop() : state.data ? ({overview, services, storage, network, instances, scenarios, labs, apps, catalog, activity})[page](state.data) :
     '<section class="panel"><p>Connecting to the hypervisor…</p></section>';
   filterRows();
   if (page === "monitoring") refreshMonitoring();
   else if (page === "maintenance") refreshMaintenance();
   else refreshLab();
+  if (page === "desktop") updateDesktop();
 }
 
 function openDialog(title, html, confirm, handler, destructive = false) {
@@ -886,6 +909,10 @@ elements.view.addEventListener("click", (event) => {
       state.labAt = 0;
       return `${name} is restarting.`;
     });
+    return;
+  }
+  if (trigger.hasAttribute("data-desktop-open")) {
+    document.dispatchEvent(new CustomEvent("shark-console", {detail: {vm: {id: "desktop", name: "Sharkoon desktop"}, mode: "graphics"}}));
     return;
   }
   if (trigger.hasAttribute("data-notify-test")) {

@@ -168,6 +168,7 @@
       return {checked_at, checks};
     }
     if (path === "/api/maintenance/status") return sampleMaintenance();
+    if (path === "/api/desktop/status") return {available: true, configured: true};
     if (path === "/api/homelab/notify/test") return {ok: true};
     if (path.startsWith("/api/homelab/containers/") && path.endsWith("/restart")) return {ok: true};
     if (path.startsWith("/api/homelab/containers/")) {

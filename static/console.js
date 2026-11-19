@@ -35,7 +35,7 @@ function load(location, kind) {
 }
 
 function webSocketUrl(vm, mode) {
-  const url = new URL(`/ws/${encodeURIComponent(vm.id)}/${mode}`, location.href);
+  const url = new URL(vm.id === "desktop" ? "/ws/desktop" : `/ws/${encodeURIComponent(vm.id)}/${mode}`, location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   return url.href;
 }
@@ -44,11 +44,11 @@ function simulated(vm, mode) {
   const pane = document.createElement("div");
   pane.className = "sim-screen";
   const heading = document.createElement("strong");
-  heading.textContent = mode === "graphics" ? "Graphical console · noVNC" : "Serial console · ttyS0";
+  heading.textContent = vm.id === "desktop" ? "Host desktop · noVNC" : mode === "graphics" ? "Graphical console · noVNC" : "Serial console · ttyS0";
   const boot = document.createElement("span");
-  boot.textContent = `Ubuntu 24.04 LTS · ${vm.name}`;
+  boot.textContent = vm.id === "desktop" ? "KDE Plasma · simulated desktop" : `Ubuntu 24.04 LTS · ${vm.name}`;
   const prompt = document.createElement("span");
-  prompt.textContent = `${vm.name} login:`;
+  prompt.textContent = vm.id === "desktop" ? "The real desktop of the server opens here on the private workspace." : `${vm.name} login:`;
   pane.append(heading, boot, prompt);
   screen.append(pane);
   status.textContent = "Simulated session";
@@ -58,7 +58,14 @@ function simulated(vm, mode) {
 async function graphics(vm, current) {
   const {default: RFB} = await import("/vendor/novnc/core/rfb.js");
   if (generation !== current) return;
-  const rfb = new RFB(screen, webSocketUrl(vm, "graphics"), {wsProtocols: ["binary"]});
+  const options = {wsProtocols: ["binary"]};
+  if (vm.id === "desktop") {
+    // The VNC password stays on the server. The console session unlocks it for this window only.
+    const reply = await fetch("/api/desktop/credentials", {cache: "no-store"});
+    if (!reply.ok) throw new Error("The desktop password is not configured on the server.");
+    options.credentials = {password: (await reply.json()).password};
+  }
+  const rfb = new RFB(screen, webSocketUrl(vm, "graphics"), options);
   rfb.scaleViewport = true;
   rfb.background = "#08090c";
   rfb.addEventListener("connect", () => {
@@ -66,7 +73,7 @@ async function graphics(vm, current) {
     reset.hidden = false;
   });
   rfb.addEventListener("disconnect", () => {
-    status.textContent = "Disconnected. The instance may need to be started or its console enabled.";
+    status.textContent = vm.id === "desktop" ? "Disconnected. The desktop sharing service may be stopped." : "Disconnected. The instance may need to be started or its console enabled.";
     reset.hidden = true;
   });
   sendReset = () => rfb.sendCtrlAltDel();
@@ -120,7 +127,8 @@ document.addEventListener("shark-console", async (event) => {
   const current = ++generation;
   document.getElementById("remote-title").textContent = `${vm.name} / ${mode === "graphics" ? "noVNC" : "Serial console"}`;
   status.textContent = "Connecting…";
-  help.textContent = "Use the guest’s local account at the login prompt. SSH key access remains available separately.";
+  help.textContent = vm.id === "desktop" ? "This is the desktop of the Sharkoon itself. Anything you do here happens on the real server." :
+    "Use the guest’s local account at the login prompt. SSH key access remains available separately.";
   keyboard.hidden = enter.hidden = reset.hidden = true;
   full.hidden = !screen.requestFullscreen;
   dialog.showModal();

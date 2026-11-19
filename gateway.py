@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, WSMsgType, web
 import libvirt
 
+from desktop import proxy as desktop_proxy, vnc_available, vnc_password
 from homelab import HomeLab, load_config, read_secret
 
 
@@ -120,6 +121,40 @@ async def lab_api(request):
     except RuntimeError as error:
         raise web.HTTPBadGateway(reason=str(error)) from None
     raise web.HTTPNotFound()
+
+
+async def desktop_status(request):
+    if not await authenticated(request):
+        raise web.HTTPUnauthorized()
+    host, port, password_file = request.app["desktop"]
+    return web.json_response({"available": await vnc_available(host, port),
+                              "configured": bool(vnc_password(password_file))})
+
+
+async def desktop_credentials(request):
+    if not await authenticated(request):
+        raise web.HTTPUnauthorized()
+    password = vnc_password(request.app["desktop"][2])
+    if not password:
+        raise web.HTTPNotFound(reason="No desktop password is configured.")
+    return web.json_response({"password": password})
+
+
+async def desktop_socket(request):
+    """Remote desktop of the host: the noVNC client reaches a loopback VNC server through this bridge."""
+    if not await authenticated(request):
+        raise web.HTTPUnauthorized()
+    host, port, _ = request.app["desktop"]
+    active = request.app["connections"]
+    if "desktop" in active:
+        raise web.HTTPConflict(reason="The desktop is already open in another window. Close it first.")
+    active.add("desktop")
+    try:
+        LOG.info("opened host desktop")
+        return await desktop_proxy(request, host, port, authenticated)
+    finally:
+        active.discard("desktop")
+        LOG.info("closed host desktop")
 
 
 async def lab_lifecycle(app):
@@ -370,6 +405,10 @@ def main():
         netbird_token=read_secret(os.environ.get("SHARK_NETBIRD_TOKEN_FILE", "/etc/shark-cloud/netbird-token")),
         healthcheck_url=read_secret(os.environ.get("SHARK_HEALTHCHECK_URL_FILE", "/etc/shark-cloud/healthcheck-url")))
     app["monitor_run"] = {"busy": False, "next": 0}
+    vnc_host, _, vnc_port = os.environ.get("SHARK_DESKTOP_VNC", "127.0.0.1:5900").rpartition(":")
+    if vnc_host not in ("127.0.0.1", "localhost"):
+        raise ValueError("The desktop VNC server must listen on loopback.")
+    app["desktop"] = (vnc_host, int(vnc_port), os.environ.get("SHARK_DESKTOP_PASSWORD_FILE", "/etc/shark-cloud/desktop-password"))
     app["connections"] = set()
     app.cleanup_ctx.append(http_client)
     app.cleanup_ctx.append(lab_lifecycle)
@@ -386,6 +425,9 @@ def main():
     app.router.add_get("/api/monitoring/status", monitoring_api)
     app.router.add_post("/api/monitoring/run", monitoring_api)
     app.router.add_get("/api/maintenance/status", maintenance_api)
+    app.router.add_get("/api/desktop/status", desktop_status)
+    app.router.add_get("/api/desktop/credentials", desktop_credentials)
+    app.router.add_get("/ws/desktop", desktop_socket)
     app.router.add_get(f"/ws/{VM_PATH}/{{mode:graphics|serial}}", console)
     app.router.add_route("GET", "/api/{tail:.*}", compute_api)
     app.router.add_route("POST", "/api/{tail:.*}", compute_api)
