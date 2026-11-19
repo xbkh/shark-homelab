@@ -22,7 +22,7 @@ jobs:
         run: python -m unittest discover -s tests -p "test_*.py" -v
 
       - name: Compile Python sources
-        run: python -m compileall -q server.py compute.py gateway.py scenarios.py homelab.py deploy/collectors
+        run: python -m compileall -q server.py compute.py gateway.py scenarios.py homelab.py desktop.py deploy/collectors
 
       - name: Check JavaScript syntax
         run: |

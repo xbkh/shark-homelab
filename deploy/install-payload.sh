@@ -8,7 +8,7 @@ fi
 target=$(realpath -m -- "$1")
 cd "$(dirname "$0")/.."
 install -d -m 0755 "$target/static" "$target/blueprints"
-install -m 0644 server.py compute.py scenarios.py gateway.py homelab.py "$target/"
+install -m 0644 server.py compute.py scenarios.py gateway.py homelab.py desktop.py "$target/"
 install -m 0644 static/* "$target/static/"
 install -m 0644 blueprints/*.yml "$target/blueprints/"
 bash demo/build.sh "$target/demo"
