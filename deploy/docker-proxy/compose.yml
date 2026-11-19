@@ -1,0 +1,17 @@
+# Docker API for the workspace: listing containers, reading logs and restarting them.
+# This proxy image only honours ALLOW_RESTARTS when POST is on, so write calls such as creating a container
+# also pass, while starting exec sessions (EXEC) stays refused. Images, volumes, networks and the rest of the
+# API are refused. It listens on loopback only, so only processes on this host can reach it. Treat the
+# service account that talks to it as privileged, like the one that controls libvirt.
+services:
+  dockerproxy:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      POST: 1
+      ALLOW_RESTARTS: 1
+    ports:
+      - "127.0.0.1:2375:2375"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro

@@ -1,0 +1,15 @@
+[Unit]
+Description=Collect Sharkoon maintenance data
+
+[Service]
+Type=oneshot
+Group=shark-cloud
+ExecStart=/usr/bin/python3 /usr/local/lib/shark-maintenance/maintenance.py
+StateDirectory=shark-maintenance
+StateDirectoryMode=0750
+UMask=0027
+TimeoutStartSec=40
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

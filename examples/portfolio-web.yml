@@ -1,0 +1,69 @@
+---
+- name: Configure the Shark Cloud portfolio instance
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Create the workload directory
+      ansible.builtin.file:
+        path: /opt/portfolio-web
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Publish a workload status document
+      ansible.builtin.copy:
+        dest: /opt/portfolio-web/health.json
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          {"service":"portfolio-web","status":"ok","configuredBy":"Ansible"}
+
+    - name: Install the private workload service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/portfolio-web.service
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Shark Cloud portfolio workload
+          After=network.target
+
+          [Service]
+          User=nobody
+          Group=nogroup
+          ExecStart=/usr/bin/python3 -m http.server 8080 --directory /opt/portfolio-web
+          Restart=on-failure
+          NoNewPrivileges=true
+          ProtectSystem=strict
+          ProtectHome=true
+          PrivateTmp=true
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Enable and start the workload
+      ansible.builtin.systemd_service:
+        name: portfolio-web.service
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    - name: Verify the workload from the guest
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/health.json
+        status_code: 200
+        return_content: true
+      register: portfolio_health
+      until: portfolio_health.status | default(0) == 200
+      retries: 5
+      delay: 1
+
+    - name: Check the expected response
+      ansible.builtin.assert:
+        that:
+          - portfolio_health.json.status == 'ok'
+          - portfolio_health.json.configuredBy == 'Ansible'

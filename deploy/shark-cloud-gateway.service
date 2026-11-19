@@ -1,0 +1,23 @@
+[Unit]
+Description=Shark unified workspace and private VM consoles
+After=network-online.target netbird.service shark-cloud.service
+Wants=network-online.target shark-cloud.service
+StartLimitIntervalSec=0
+
+[Service]
+User=shark-cloud
+Group=shark-cloud
+SupplementaryGroups=libvirt
+WorkingDirectory=/opt/shark-cloud
+EnvironmentFile=/etc/shark-cloud/gateway
+ExecStart=/usr/bin/python3 /opt/shark-cloud/gateway.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101114">
+  <title>Shark — Infrastructure Console</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Shark">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+  <script src="/console.js" type="module"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#overview"><img src="/favicon.svg" width="34" height="34" alt=""><span>SHARK<span class="brand-accent"> /</span></span></a>
+  <div class="top-right"><span class="region"><i></i> shark-01</span><button id="logout" class="subtle" hidden>Sign out</button></div>
+</header>
+<div id="layout" class="layout">
+  <aside id="sidebar" class="sidebar" hidden aria-label="Console navigation">
+    <p>WORKSPACE</p>
+    <nav id="nav">
+      <a href="#overview" data-page="overview"><span data-icon="grid"></span> Overview</a>
+      <a href="#services" data-page="services"><span data-icon="grid"></span> Services</a>
+      <a href="#storage" data-page="storage"><span data-icon="storage"></span> Storage</a>
+      <a href="#desktop" data-page="desktop"><span data-icon="server"></span> Desktop</a>
+      <a href="#network" data-page="network"><span data-icon="lock"></span> Network</a>
+      <p class="nav-label">COMPUTE</p>
+      <a href="#instances" data-page="instances"><span data-icon="server"></span> Instances</a>
+      <a href="#scenarios" data-page="scenarios"><span data-icon="activity"></span> Scenarios</a>
+      <a href="#apps" data-page="apps"><span data-icon="layers"></span> Apps</a>
+      <a href="#labs" data-page="labs"><span data-icon="lock"></span> Lab networks</a>
+      <a href="#catalog" data-page="catalog"><span data-icon="layers"></span> Image &amp; sizes</a>
+      <a href="#activity" data-page="activity"><span data-icon="activity"></span> Operations</a>
+      <p class="nav-label">MONITORING</p>
+      <a href="#monitoring" data-page="monitoring"><span data-icon="activity"></span> Status &amp; incidents</a>
+      <p class="nav-label">MAINTENANCE</p>
+      <a href="#maintenance" data-page="maintenance"><span data-icon="storage"></span> System health</a>
+    </nav>
+    <div class="sidebar-end"><span data-icon="lock"></span><div>Private workspace<small>KVM · libvirt</small></div></div>
+  </aside>
+  <main id="main" tabindex="-1">
+    <div id="connection" class="banner" role="status" hidden></div>
+    <section id="gate" class="gate">
+      <div class="gate-visual"><span>SHARK / INFRASTRUCTURE</span><h1>Private compute.<br>Under your control.</h1></div>
+      <form id="login" class="gate-form">
+        <h2>Sign in to the console</h2>
+        <p>Use your operator access key.</p>
+        <label for="password">Access key</label>
+        <input id="password" type="password" required autocomplete="current-password">
+        <button class="primary" type="submit">Open console <span aria-hidden="true">↗</span></button>
+        <output id="login-error" role="alert"></output>
+      </form>
+    </section>
+    <div id="view" hidden></div>
+  </main>
+</div>
+<dialog id="dialog">
+  <form id="operation-form">
+    <div class="dialog-head"><h2 id="dialog-title"></h2><button id="dismiss" class="icon-btn" type="button" aria-label="Close dialog">×</button></div>
+    <div id="dialog-body"></div>
+    <output id="dialog-error" role="alert"></output>
+    <div class="dialog-actions"><button id="cancel" type="button">Cancel</button><button id="confirm" type="submit" class="primary"></button></div>
+  </form>
+</dialog>
+<dialog id="remote-console" aria-labelledby="remote-title">
+  <div class="remote-header">
+    <div><h2 id="remote-title">Instance console</h2><p id="remote-status" role="status"></p></div>
+    <button id="remote-close" type="button">Disconnect</button>
+  </div>
+  <div class="remote-tools">
+    <button id="remote-keyboard" type="button" hidden>Keyboard</button>
+    <button id="remote-enter" type="button" hidden>Enter</button>
+    <button id="remote-reset" type="button" hidden>Send Ctrl+Alt+Del</button>
+    <button id="remote-full" type="button">Fullscreen</button>
+  </div>
+  <div id="remote-screen"></div>
+  <p id="remote-help"></p>
+</dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

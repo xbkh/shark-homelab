@@ -1,4 +1,10 @@
-.env
-data/
 __pycache__/
 *.pyc
+dist/
+*.bak*
+.env
+*.sqlite3
+# Operator and deployment keys never belong in the repository.
+access-key
+deploy/key
+*.pem

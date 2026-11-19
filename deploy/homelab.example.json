@@ -1,0 +1,15 @@
+{
+  "name": "Shark",
+  "host_ip": "192.0.2.10",
+  "docker_url": "http://127.0.0.1:2375",
+  "backups_dir": "",
+  "ntfy_url": "https://ntfy.sh",
+  "services": [
+    {"name": "Nextcloud", "group": "Cloud", "check": "http://192.0.2.10:8080/status.php", "link": "http://192.0.2.10:8080"},
+    {"name": "Immich", "group": "Cloud", "check": "http://192.0.2.10:2283/api/server/ping", "link": "http://192.0.2.10:2283"}
+  ],
+  "disks": [
+    {"name": "System", "path": "/"},
+    {"name": "Data", "path": "/mnt/data"}
+  ]
+}

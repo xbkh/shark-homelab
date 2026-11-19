@@ -1,0 +1,224 @@
+---
+- name: Install GLPI (IT service desk) on a Shark Cloud Ubuntu 24.04 guest
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    glpi_version: "11.0.7"
+    glpi_db_name: glpi
+    glpi_db_user: glpi
+    glpi_web_root: /var/www/glpi
+    glpi_config_dir: /etc/glpi
+    glpi_var_dir: /var/lib/glpi/files
+    glpi_log_dir: /var/log/glpi
+    glpi_archive_url: "https://github.com/glpi-project/glpi/releases/download/{{ glpi_version }}/glpi-{{ glpi_version }}.tgz"
+    php_version: "8.3"
+  tasks:
+    - name: Install packages
+      ansible.builtin.apt:
+        name:
+          - acl
+          - ca-certificates
+          - curl
+          - mariadb-server
+          - nginx
+          - "php{{ php_version }}-fpm"
+          - "php{{ php_version }}-cli"
+          - "php{{ php_version }}-bcmath"
+          - "php{{ php_version }}-bz2"
+          - "php{{ php_version }}-curl"
+          - "php{{ php_version }}-gd"
+          - "php{{ php_version }}-intl"
+          - "php{{ php_version }}-ldap"
+          - "php{{ php_version }}-mbstring"
+          - "php{{ php_version }}-mysql"
+          - "php{{ php_version }}-opcache"
+          - "php{{ php_version }}-xml"
+          - "php{{ php_version }}-zip"
+          - tar
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Start and enable services
+      ansible.builtin.service:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+      loop:
+        - mariadb
+        - nginx
+        - "php{{ php_version }}-fpm"
+
+    - name: Generate the database password on the guest (root only, never printed)
+      ansible.builtin.shell:
+        cmd: umask 077 && openssl rand -base64 24 | tr -d '/+=' > /root/.glpi-db-password
+        creates: /root/.glpi-db-password
+      no_log: true
+
+    - name: Read the database password
+      ansible.builtin.slurp:
+        src: /root/.glpi-db-password
+      register: db_password_file
+      no_log: true
+
+    - name: Create the database
+      ansible.builtin.command:
+        cmd: "mysql -e \"CREATE DATABASE IF NOT EXISTS {{ glpi_db_name }} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\""
+      changed_when: false
+
+    - name: Create the database user
+      ansible.builtin.command:
+        cmd: >-
+          mysql -e "CREATE USER IF NOT EXISTS '{{ glpi_db_user }}'@'localhost'
+          IDENTIFIED BY '{{ db_password_file.content | b64decode | trim }}';
+          GRANT ALL PRIVILEGES ON {{ glpi_db_name }}.* TO '{{ glpi_db_user }}'@'localhost';
+          FLUSH PRIVILEGES;"
+      no_log: true
+      changed_when: false
+
+    - name: Create GLPI directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: "{{ glpi_web_root }}", mode: "0755" }
+        - { path: "{{ glpi_config_dir }}", mode: "0750" }
+        - { path: "{{ glpi_var_dir }}", mode: "0750" }
+        - { path: "{{ glpi_log_dir }}", mode: "0750" }
+
+    - name: Download and unpack GLPI
+      ansible.builtin.unarchive:
+        src: "{{ glpi_archive_url }}"
+        dest: /var/www
+        remote_src: true
+        creates: "{{ glpi_web_root }}/bin/console"
+        owner: www-data
+        group: www-data
+
+    - name: Keep configuration, data and logs outside the web root
+      ansible.builtin.copy:
+        dest: "{{ item.dest }}"
+        owner: www-data
+        group: www-data
+        mode: "0640"
+        content: "{{ item.content }}"
+      loop:
+        - dest: "{{ glpi_web_root }}/inc/downstream.php"
+          content: |
+            <?php
+            define('GLPI_CONFIG_DIR', '{{ glpi_config_dir }}/');
+            if (file_exists(GLPI_CONFIG_DIR . '/local_define.php')) {
+                require_once GLPI_CONFIG_DIR . '/local_define.php';
+            }
+        - dest: "{{ glpi_config_dir }}/local_define.php"
+          content: |
+            <?php
+            define('GLPI_VAR_DIR', '{{ glpi_var_dir }}');
+            define('GLPI_LOG_DIR', '{{ glpi_log_dir }}');
+
+    - name: Check whether the schema is installed
+      ansible.builtin.stat:
+        path: "{{ glpi_config_dir }}/config_db.php"
+      register: config_db
+
+    - name: Install the GLPI schema
+      ansible.builtin.command:
+        argv:
+          - php
+          - bin/console
+          - db:install
+          - --no-interaction
+          - --default-language=fr_FR
+          - --db-host=localhost
+          - "--db-name={{ glpi_db_name }}"
+          - "--db-user={{ glpi_db_user }}"
+          - "--db-password={{ db_password_file.content | b64decode | trim }}"
+        chdir: "{{ glpi_web_root }}"
+      become_user: www-data
+      when: not config_db.stat.exists
+      no_log: true
+
+    - name: Replace default account passwords and disable demo accounts
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -euo pipefail
+          umask 077
+          openssl rand -base64 18 | tr -d '/+=' > /root/.glpi-admin-password
+          HASH=$(php -r 'echo password_hash(trim(file_get_contents("/root/.glpi-admin-password")), PASSWORD_DEFAULT);')
+          mysql {{ glpi_db_name }} -e "UPDATE glpi_users SET password='$HASH' WHERE name='glpi'; UPDATE glpi_users SET is_active=0 WHERE name IN ('tech','normal','post-only');"
+          touch /root/.glpi-hardened
+        creates: /root/.glpi-hardened
+      no_log: true
+
+    - name: Remove the web installer
+      ansible.builtin.file:
+        path: "{{ glpi_web_root }}/install/install.php"
+        state: absent
+
+    - name: Schedule GLPI automatic actions
+      ansible.builtin.copy:
+        dest: /etc/cron.d/glpi
+        mode: "0644"
+        content: |
+          * * * * * www-data /usr/bin/php {{ glpi_web_root }}/front/cron.php &>/dev/null
+
+    - name: Install the Nginx site
+      ansible.builtin.copy:
+        dest: /etc/nginx/sites-available/glpi
+        mode: "0644"
+        content: |
+          server {
+              listen 80 default_server;
+              server_name _;
+              root {{ glpi_web_root }}/public;
+              index index.php;
+
+              location / {
+                  try_files $uri /index.php$is_args$args;
+              }
+              location ~ ^/index\.php$ {
+                  include snippets/fastcgi-php.conf;
+                  fastcgi_pass unix:/run/php/php{{ php_version }}-fpm.sock;
+              }
+              location ~ \.php$ {
+                  return 404;
+              }
+          }
+      notify: Reload nginx
+
+    - name: Enable the site and disable the default one
+      ansible.builtin.file:
+        src: "{{ item.src | default(omit) }}"
+        dest: "{{ item.dest }}"
+        state: "{{ item.state }}"
+      loop:
+        - { src: /etc/nginx/sites-available/glpi, dest: /etc/nginx/sites-enabled/glpi, state: link }
+        - { dest: /etc/nginx/sites-enabled/default, state: absent }
+      notify: Reload nginx
+
+    - name: Flush handlers so Nginx serves GLPI before the check
+      ansible.builtin.meta: flush_handlers
+
+    - name: Verify that GLPI answers with the login page
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        return_content: true
+      register: glpi_page
+      until: glpi_page.status | default(0) == 200
+      retries: 10
+      delay: 3
+
+    - name: Check the page content
+      ansible.builtin.assert:
+        that: "'GLPI' in glpi_page.content"
+
+  handlers:
+    - name: Reload nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded

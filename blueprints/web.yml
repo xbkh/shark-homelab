@@ -1,0 +1,49 @@
+---
+- name: Web server on a Shark Cloud Ubuntu 24.04 guest
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Wait for the first boot to finish
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+
+    - name: Install Nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 300
+
+    - name: Publish a landing page
+      ansible.builtin.copy:
+        dest: /var/www/html/index.html
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          <!doctype html>
+          <meta charset="utf-8">
+          <title>{{ ansible_facts['hostname'] }}</title>
+          <h1>{{ ansible_facts['hostname'] }}</h1>
+          <p>Deployed by Shark Cloud with Ansible on {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.</p>
+
+    - name: Enable and start Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Verify the page
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        return_content: true
+      register: page
+      until: page.status | default(0) == 200
+      retries: 10
+      delay: 2
+
+    - name: Check the content
+      ansible.builtin.assert:
+        that: "'Deployed by Shark Cloud' in page.content"

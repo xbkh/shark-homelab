@@ -1,130 +1,125 @@
-<p align="center">
-  <img src="docs/assets/banner.svg" alt="Home Lab" width="100%">
-</p>
+# Shark
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Ubuntu">
-  <img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker">
-  <img src="https://img.shields.io/badge/WireGuard-88171A?style=for-the-badge&logo=wireguard&logoColor=white" alt="WireGuard">
-  <img src="https://img.shields.io/badge/NetBird-F68330?style=for-the-badge" alt="NetBird">
-  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python">
-  <img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI">
-  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript">
-  <img src="https://img.shields.io/badge/PWA-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA">
-</p>
+A private cloud and home-lab platform in one console. It provisions Ubuntu, Kali Linux and Windows guests on KVM, configures them with Ansible, and groups them into ready-made scenarios such as an Active Directory enterprise or a cybersecurity range. The same console watches the host and its services, restarts containers, sends push alerts and installs on a phone as an app. One service, one login, one address.
 
-A self-hosted home lab on a single Linux server, reachable from anywhere through a private VPN, with its own **monitoring and supervision platform**, **Shark**: an installable web app that shows the health of the whole server, restarts containers, reads logs and pushes alerts to a phone.
+The private deployment runs on a Sharkoon server (Ryzen 5 2400G, 32 GB RAM, one NVMe disk) reached over a VPN. A static portfolio demo uses simulated data, so it needs no credentials, hypervisor or network access to the lab.
 
-Everything runs in Docker, nothing is exposed to the internet, and the whole lab costs nothing beyond the hardware.
+## Video walkthrough
 
-> The Shark interface is currently in French. Documentation, code and commit messages are in English.
+[![Shark v1.0.0 video walkthrough thumbnail](docs/screenshots/video-walkthrough.jpg)](https://youtu.be/lbfirAuc2FI)
 
-## Shark: the monitoring and supervision platform
+[Watch the 41-second demo](https://youtu.be/lbfirAuc2FI) · [Try the interactive demo locally](#try-the-demo)
 
-<p align="center">
-  <img src="docs/screenshots/home-desktop.png" alt="Shark overview: live CPU, memory, temperature and network meters, one-hour history, storage and service status" width="100%">
-</p>
+## What it does
 
-| Services and containers | Cloud and backups |
-|---|---|
-| <img src="docs/screenshots/services-desktop.png" alt="Services grouped by role with response times, and the Docker container list with logs and restart"> | <img src="docs/screenshots/cloud-desktop.png" alt="Cloud page with Nextcloud, Immich, free space and nightly backup status"> |
+| Area | Capability |
+| --- | --- |
+| Instances | Ubuntu Server 24.04, Kali Linux, Windows Server 2025, Windows 10 and Windows 11. Linux guests are ready in seconds from copy-on-write images and cloud-init. Windows installs unattended from your own ISO in about 20 minutes. |
+| Applications | One click deploys GLPI (service desk), an Nginx web server, a Docker host or a deliberately vulnerable web lab. The portal creates the instance, waits for SSH and runs a bundled Ansible playbook. |
+| Scenarios | One click deploys several instances together. **Active Directory enterprise**: a domain controller, sample OUs, users and a Helpdesk group, and two workstations that join the domain on first logon. **Cybersecurity lab**: a Kali attacker and a vulnerable target on a network that is cut off from the Internet once the target is ready. |
+| Networks | Isolated lab networks with their own subnet and DHCP, no route to the Internet, the home network or other guests, and no access to host services except DNS. |
+| Protection | Snapshots with memory state, and full standalone disk backups taken while a guest runs. Restore returns a guest to an earlier state. |
+| Operations | Start, stop, restart and delete, with an operation history, project quotas and a capacity check before every creation. A one-minute CPU and memory graph for each running guest. |
+| Consoles | noVNC and serial consoles in the browser. The graphics device uses a libvirt file descriptor, so it has no listening port. |
+| Home lab | Host CPU, memory, temperature and network, service availability checks, Docker containers with logs and restart, disk usage, laptop backup status and VPN peers, built into the console. |
+| Alerts | Push notifications through ntfy when a problem lasts two checks and when it clears, and an external dead man's switch that rings when the host or Shark goes silent. |
+| Desktop | The graphical desktop of the server itself, in the browser through noVNC, next to the virtual machine consoles. |
+| App | Installs on a phone from the browser, with a web app manifest and icons. |
+| Monitoring | Network and application probes, response history, an incident timeline and on-demand diagnostics. |
+| Maintenance | Storage capacity, NVMe SMART data, available packages, reboot status and update history. |
 
-| VPN peers | Alerts | On the phone |
-|---|---|---|
-| <img src="docs/screenshots/vpn-desktop.png" alt="VPN page listing the peers of the private network"> | <img src="docs/screenshots/alerts-desktop.png" alt="Alerts page with push notification status"> | <img src="docs/screenshots/home-mobile.png" alt="Shark installed on a phone" width="180"> |
+## Screenshots
 
-What it does:
+| Scenarios | Lab networks |
+| --- | --- |
+| ![Scenarios page with the Active Directory and cybersecurity scenarios](docs/screenshots/scenarios.png) | ![Lab networks page](docs/screenshots/labs.png) |
+| **Applications** | **Operations** |
+| ![One-click applications](docs/screenshots/apps.png) | ![Operation history](docs/screenshots/operations.png) |
+| **Home lab: services, containers and alerts** | **Remote desktop of the host** |
+| ![Services page with availability checks, containers and alerts](docs/screenshots/services.png) | ![Desktop page](docs/screenshots/desktop.png) |
 
-- **Live overview**: CPU, memory, temperature and network meters, one hour of history, disk usage.
-- **Service checks**: an HTTP probe for every service you configure, with response times and direct links.
-- **Containers**: the list of Docker containers with one-tap restart and a log viewer, through a restricted socket proxy.
-- **Backups**: status of the nightly snapshots of the workstation.
-- **Alerts**: automatic checks (full disk, memory, temperature, service or container down) pushed to the phone with [ntfy](https://ntfy.sh).
-- **Dead man's switch**: a heartbeat to [Healthchecks.io](https://healthchecks.io), so you are warned even when the whole server is off.
-- **Installable**: works as an app on iOS and desktop (PWA), black and yellow design with segmented LED meters.
+## Try the demo
 
-## What runs in the lab
+Requires Python 3 and Bash.
 
-<p align="center">
-  <img src="docs/assets/architecture.svg" alt="Architecture: phone and laptop reach the home server through the NetBird VPN" width="100%">
-</p>
-
-| Service | Role |
-|---|---|
-| <img src="https://img.shields.io/badge/NetBird-F68330?style=flat-square" alt="NetBird"> | Mesh VPN built on WireGuard, direct peer to peer, no open port on the router |
-| <img src="https://img.shields.io/badge/Nextcloud-0082C9?style=flat-square&logo=nextcloud&logoColor=white" alt="Nextcloud"> | Private cloud for files, calendar and contacts |
-| <img src="https://img.shields.io/badge/Immich-4250AF?style=flat-square&logo=immich&logoColor=white" alt="Immich"> | Private photo and video library with phone backup |
-| <img src="https://img.shields.io/badge/AdGuard%20Home-68BC71?style=flat-square&logo=adguard&logoColor=white" alt="AdGuard Home"> | DNS filtering for ads and trackers |
-| <img src="https://img.shields.io/badge/Sunshine-FFD400?style=flat-square&logoColor=black" alt="Sunshine"> | Game and desktop streaming host, used with Moonlight |
-| <img src="https://img.shields.io/badge/Beszel-1F2937?style=flat-square" alt="Beszel"> | Lightweight server metrics hub |
-| <img src="https://img.shields.io/badge/Cockpit-0066CC?style=flat-square&logo=cockpit&logoColor=white" alt="Cockpit"> | Web terminal and system administration |
-| <img src="https://img.shields.io/badge/ntfy-338574?style=flat-square&logo=ntfy&logoColor=white" alt="ntfy"> | Push notifications to the phone |
-| <img src="https://img.shields.io/badge/Healthchecks-4B9B5F?style=flat-square" alt="Healthchecks"> | External watchdog that alerts when the server stops pinging |
-| <img src="https://img.shields.io/badge/rsync-8B6B3E?style=flat-square" alt="rsync"> | Nightly hardlink snapshots of the laptop, resumable over Wi-Fi |
-
-The host is a Ryzen 5 2400G machine with 32 GB of RAM running Ubuntu, managed from a laptop. It is described in [docs/architecture.md](docs/architecture.md).
-
-## Try it without a server
-
-Demo mode serves realistic sample data, so you can explore the dashboard on any machine, without Docker, a VPN or real services:
-
-```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
-SHARK_DEMO=1 SHARK_CONFIG=config.demo.json SHARK_PASSWORD=demo SHARK_SECRET=local \
-  uvicorn app.main:app --port 7071
+```sh
+bash demo/build.sh
+python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 ```
 
-Open `http://localhost:7071` and sign in with the password `demo`. The screenshots above were taken this way.
+Open <http://127.0.0.1:8080>. The demo runs the same frontend as the private console. Its data is simulated, actions change in-memory state only and reset on reload.
 
-## Quick start
+## Architecture
 
-Requirements: a Linux host with Docker and Docker Compose, plus a VPN or network you trust (Shark serves plain HTTP).
-
-```bash
-cp .env.example .env        # set SHARK_PASSWORD and SHARK_SECRET
-$EDITOR config.json         # your host IP, services and disks
-docker compose up -d --build
+```mermaid
+flowchart LR
+  O[Operator browser] -->|VPN and operator key| GW[Workspace gateway]
+  GW -->|loopback, route whitelist| API[Compute API]
+  GW --> H[Home-lab module]
+  H -->|HTTP checks| S[Home-lab services]
+  H -->|loopback Docker proxy| D[Containers]
+  H -->|push| N[ntfy and Healthchecks]
+  GW --> M[Diagnostics and maintenance collectors]
+  GW -->|authenticated WebSocket| L
+  GW -->|WebSocket bridge, loopback VNC| X[Host desktop]
+  API --> DB[(SQLite: inventory, jobs, scenarios)]
+  API --> W1[Lifecycle worker]
+  API --> W2[Configuration worker]
+  API --> W3[Scenario worker]
+  W1 --> L[libvirt / KVM]
+  W2 -->|Ansible over SSH| G[Guests]
+  W3 -->|same operations as the console| API
+  W3 -->|PowerShell over SSH| G
+  L --> G
+  I[Signed cloud images and your ISOs] --> G
+  C[cloud-init seed or Windows answer file] --> G
 ```
 
-Open `http://<host-ip>:7070`. On iPhone, use Safari, then Share, then Add to Home Screen.
+- The **gateway** is the only network entry point. It checks the operator session, forwards a fixed list of routes to the compute API on loopback and serves the home-lab views itself.
+- The **home-lab module** runs inside the gateway: it samples the host, probes services, talks to a loopback-only Docker proxy and sends alerts. Its optional secrets sit in files readable only by the service account.
+- The **compute API** is a single Python service with a SQLite database. It validates every request, enforces quotas and queues jobs.
+- Three **workers** run in separate threads. Lifecycle jobs use libvirt. Configuration jobs run Ansible. The scenario worker deploys groups of instances by calling the same operations as the console, so quotas, capacity checks and history apply to scenarios too.
+- Each Linux guest gets a **cloud-init** seed. Each Windows guest gets an **answer file** and a setup script on a small configuration disk.
 
-See [docs/deployment.md](docs/deployment.md) for details and [docs/architecture.md](docs/architecture.md) for how it works.
+More detail: [operations guide](docs/operations.md) and [verified results and interview walkthrough](docs/demo-script.md).
 
-## Configuration
+## Security model
 
-| Variable | Required | Purpose |
-|---|---|---|
-| `SHARK_PASSWORD` | yes | Password of the web UI |
-| `SHARK_SECRET` | yes | Secret used to sign session cookies |
-| `NETBIRD_API_TOKEN` | no | Lists NetBird peers in the VPN page |
-| `NTFY_TOPIC` | no | Enables push alerts (use a long random topic, it acts as a password) |
-| `HEALTHCHECK_URL` | no | Healthchecks.io ping URL, pinged every minute |
-| `BACKUPS_DIR` | no | Host folder with backup snapshots, mounted read-only to show their status |
-| `SHARK_DEMO` | no | Set to `1` for sample data (see above) |
-| `SHARK_CONFIG` | no | Path to an alternative config file, for example `config.demo.json` |
+- The service runs as a dedicated account with libvirt access, which is privileged. It is built for a private lab and is not a tenant boundary.
+- The console binds to a VPN address or loopback and uses HTTP inside that encrypted tunnel. Do not expose it to the Internet.
+- The browser session expires after eight hours. The operator key is stored hashed and is never logged.
+- The host desktop is shared by a VNC server that listens on loopback only. Its random password is readable only by the service account and handed to the browser after the console session check, and one desktop window can be open at a time.
+- Container restarts go through a Docker socket proxy that listens on loopback, refuses images, volumes, networks and exec sessions, and cannot be used by the console to restart Shark's own containers. The proxy image needs write calls enabled for restarts, so the service account is treated as privileged.
+- The ntfy topic, the VPN token and the heartbeat URL are optional secrets stored in root-owned files that only the service can read.
+- A separate deployment key lets the control plane configure guests it deploys applications and scenarios on. It is readable only by the service account.
+- Generated passwords are shown once and stored only on the guest, in files readable by root or Administrators. Windows answer files are deleted from the guest after setup.
+- Lab networks are libvirt networks without forwarding. The host filters inbound traffic from their bridges, so a guest on one can only reach DNS on the host.
+- Windows media and the OpenSSH package are checked: the OpenSSH installer must carry a valid Microsoft signature before it is installed.
 
-Services and disks are defined in [`config.json`](config.json).
+## Repository layout
 
-## Security notes
+| Path | Purpose |
+| --- | --- |
+| `server.py` | Compute API, jobs, quotas, networks, snapshots, backups, metrics |
+| `compute.py` | libvirt, cloud-init and Windows answer-file generation |
+| `scenarios.py` | Multi-instance scenarios and their orchestration |
+| `gateway.py` | Workspace gateway: session check, route whitelist, console WebSockets, home-lab routes |
+| `homelab.py` | Host metrics, service probes, containers, backups, VPN peers, alerts |
+| `desktop.py` | WebSocket bridge to the loopback VNC server of the host desktop |
+| `static/` | Operator console (plain JavaScript, no build step) |
+| `demo/` | Static portfolio demo with simulated data |
+| `blueprints/` | Ansible playbooks behind the one-click applications |
+| `deploy/` | Installer, systemd units, Docker proxy compose file, collectors and secret helper |
+| `tests/` | Unit tests and a live smoke test |
 
-- Shark is meant to be reachable **only through a VPN** or a trusted LAN. Do not expose port 7070 to the internet.
-- Login is a single shared password, signed cookie sessions (HttpOnly, SameSite=Strict) and a rate limit of 8 failed attempts per 5 minutes per IP.
-- Docker is reached through `tecnativa/docker-socket-proxy`, which only allows listing and restarting containers.
-- The app mounts only a hostname file (for root disk usage) and `/mnt` read-only from the host.
+## Development
 
-## Project layout
-
+```sh
+python3 -m unittest discover -s tests -p "test_*.py" -v
 ```
-app/main.py          FastAPI backend: auth, metrics, health checks, Docker, NetBird, alerts
-app/demo.py          Sample data for demo mode
-app/static/          Vanilla JS PWA (no build step), Lucide icons, self-hosted fonts
-config.json          Services and disks to monitor
-config.demo.json     Example configuration used by demo mode
-docker-compose.yml   Shark + Docker socket proxy
-docs/                Architecture, deployment, roadmap, screenshots and diagrams
-```
 
-## Roadmap
+The unit tests need no hypervisor: they replace libvirt with an in-memory stand-in and cover quotas, size floors, validation, network and scenario guards, the Windows answer file, the gateway route whitelist and the home-lab module against small local servers. `tests/live_smoke.py` runs the full instance lifecycle against a real deployment. Continuous integration also checks JavaScript syntax, the Ansible playbooks, shell scripts and the demo build.
 
-See [docs/roadmap.md](docs/roadmap.md).
+## Scope and limits
+
+One hypervisor, one operator and a private NAT network. The application enforces ten guests, sixteen virtual CPUs and twenty-four GiB of allocated memory, and keeps 2 GiB free on the host. Backups and snapshots stay on the host disk, so they protect against mistakes and not against losing the machine. Windows 11 guests use UEFI and a virtual TPM, which libvirt may refuse to snapshot. Multi-user accounts, high availability, identity federation and billing are out of scope.

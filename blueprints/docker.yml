@@ -1,0 +1,43 @@
+---
+- name: Docker host on a Shark Cloud Ubuntu 24.04 guest
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Wait for the first boot to finish
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+
+    - name: Install Docker Engine from the Ubuntu archive
+      ansible.builtin.apt:
+        name:
+          - docker.io
+          - docker-compose-v2
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 300
+
+    - name: Enable and start Docker
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Let the ubuntu user run containers
+      ansible.builtin.user:
+        name: ubuntu
+        groups: docker
+        append: true
+
+    - name: Run a test container
+      ansible.builtin.command: docker run --rm hello-world
+      register: hello
+      changed_when: false
+      retries: 3
+      delay: 5
+      until: hello.rc == 0
+
+    - name: Check the output
+      ansible.builtin.assert:
+        that: "'Hello from Docker' in hello.stdout"
