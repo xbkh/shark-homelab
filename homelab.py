@@ -6,6 +6,7 @@ dead man's switch. The gateway serves these natively, so there is one console, o
 
 import asyncio
 from collections import deque
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -111,7 +112,9 @@ def backups_info(directory, now=None):
     days = sorted(d for d in folder.iterdir() if d.is_dir() and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d.name))
     info["snapshots"] = [d.name for d in days][-14:]
     if days:
-        info["last"] = {"name": days[-1].name, "age_h": round((now - days[-1].stat().st_mtime) / 3600, 1)}
+        # rsync-style backups keep the source's modification time, so trust the date in the folder name.
+        taken = datetime.strptime(days[-1].name, "%Y-%m-%d").timestamp()
+        info["last"] = {"name": days[-1].name, "age_h": round(max(now - taken, 0) / 3600, 1)}
     running = folder / "in-progress"
     if running.is_dir():
         info["in_progress"] = {"size": dir_size(running), "age_h": round((now - running.stat().st_mtime) / 3600, 1)}

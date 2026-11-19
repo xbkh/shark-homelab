@@ -92,6 +92,17 @@ class ParsingTests(unittest.TestCase):
             self.assertEqual(info["in_progress"]["size"], 100)
             self.assertGreater(info["last"]["age_h"], 0.9)
 
+    def test_backup_age_follows_the_folder_date_not_the_modification_time(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            today = time.strftime("%Y-%m-%d")
+            folder = root / today
+            folder.mkdir()
+            import os
+            os.utime(folder, (1, 1))  # an rsync-style old modification time
+            info = homelab.backups_info(root)
+            self.assertLess(info["last"]["age_h"], 24)
+
     def test_missing_secret_file_means_not_configured(self):
         self.assertEqual(homelab.read_secret("/nonexistent/secret"), "")
         self.assertEqual(homelab.read_secret(""), "")
