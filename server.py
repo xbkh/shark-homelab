@@ -562,6 +562,14 @@ class Handler(BaseHTTPRequestHandler):
         if origin and origin != "http://" + self.headers.get("Host", ""):
             raise APIError(403, "Cross-origin request denied.")
 
+    def client_ip(self):
+        peer = self.client_address[0]
+        if peer == "127.0.0.1":
+            forwarded = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+            if forwarded and len(forwarded) <= 64:
+                return forwarded
+        return peer
+
     def login(self):
         value = self.body().get("password")
         if not isinstance(value, str):
@@ -576,7 +584,7 @@ class Handler(BaseHTTPRequestHandler):
             digest = hashlib.sha256(value.encode()).hexdigest()
             if not hmac.compare_digest(digest, self.server.key_hash):
                 failures.append(clock)
-                self.server.cloud.audit("login_failed", f"Wrong access key from {self.client_address[0]}")
+                self.server.cloud.audit("login_failed", f"Wrong access key from {self.client_ip()}")
                 raise APIError(401, "Invalid access key.")
             sessions = self.server.sessions
             for token in list(sessions):
@@ -586,7 +594,7 @@ class Handler(BaseHTTPRequestHandler):
                 del sessions[next(iter(sessions))]
             token = secrets.token_urlsafe(32)
             sessions[token] = clock + 28800
-        self.server.cloud.audit("login", f"Operator signed in from {self.client_address[0]}")
+        self.server.cloud.audit("login", f"Operator signed in from {self.client_ip()}")
         self.response(200, {"authenticated": True},
                       cookie=f"shark_cloud={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800")
 

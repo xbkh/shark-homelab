@@ -3,6 +3,7 @@ Description=Shark monitoring request
 
 [Service]
 User=bkh
+SupplementaryGroups=shark-cloud
 EnvironmentFile=-/etc/shark-cloud/diagnostics
 ExecStart=/usr/bin/python3 /usr/local/lib/shark-diagnostics/diagnostics.py --serve-request
 StandardInput=socket

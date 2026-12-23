@@ -5,6 +5,7 @@ After=NetworkManager.service netbird.service
 [Service]
 Type=oneshot
 User=bkh
+SupplementaryGroups=shark-cloud
 EnvironmentFile=-/etc/shark-cloud/diagnostics
 ExecStart=/usr/bin/python3 /usr/local/lib/shark-diagnostics/diagnostics.py
 StateDirectory=shark-diagnostics

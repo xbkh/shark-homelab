@@ -121,6 +121,20 @@ def backups_info(directory, now=None):
     return info
 
 
+def mounted_paths(table="/proc/self/mounts"):
+    """Mount points backed by a real filesystem. An autofs placeholder alone does not count."""
+    paths = set()
+    try:
+        with open(table, encoding="utf-8") as handle:
+            for line in handle:
+                fields = line.split()
+                if len(fields) > 2 and fields[2] != "autofs":
+                    paths.add(fields[1].replace("\\040", " "))
+    except OSError:
+        pass
+    return paths
+
+
 class HomeLab:
     def __init__(self, config, ntfy_topic="", netbird_token="", healthcheck_url=""):
         self.config = config
@@ -165,10 +179,13 @@ class HomeLab:
 
     def disks(self):
         rows = []
+        mounted = mounted_paths()
         for disk in self.config["disks"]:
             path = disk["path"]
             try:
-                if path != "/" and not os.path.ismount(path):
+                # Decide from the mount table alone: touching an idle or dead automount point
+                # triggers the mount and can block forever when the disk is unplugged.
+                if path != "/" and os.path.normpath(path) not in mounted:
                     rows.append({"name": disk["name"], "mounted": False})
                     continue
                 usage = psutil.disk_usage(path)
@@ -234,7 +251,7 @@ class HomeLab:
 
     async def collect(self, host=None):
         host = host or self.snapshot()
-        disks = self.disks()
+        disks = await asyncio.to_thread(self.disks)
         backups = await asyncio.to_thread(self.backups)
         services, containers = await asyncio.gather(
             asyncio.gather(*[self.check_service(item) for item in self.config["services"]]), self.containers())

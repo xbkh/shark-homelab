@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 import apt
 
 REPORT = Path("/var/lib/shark-maintenance/report.json")
+HOMELAB_CONFIG = Path(os.environ.get("SHARK_HOMELAB_CONFIG", "/etc/shark-cloud/homelab.json"))
 APT_REFRESH = Path("/var/lib/apt/periodic/update-success-stamp")
 ACTION_NAMES = ("Upgrade", "Install", "Remove", "Purge")
 APT_PACKAGE = re.compile(r"(?:^|, )([a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?) \(([^)]*)\)")
@@ -30,9 +31,20 @@ def command_json(*args):
         return {}
 
 
+def configured_disks():
+    try:
+        disks = json.loads(HOMELAB_CONFIG.read_text(encoding="utf-8")).get("disks", [])
+        parsed = [(item["name"], item["path"]) for item in disks if item.get("name") and item.get("path")]
+        if parsed:
+            return parsed
+    except (OSError, ValueError, TypeError):
+        pass
+    return [("System", "/"), ("Games SSD", "/mnt/jeux"), ("Data SSD", "/mnt/donnees")]
+
+
 def storage():
     volumes = []
-    for label, target in (("System", "/"), ("Games SSD", "/mnt/jeux"), ("Data SSD", "/mnt/donnees")):
+    for label, target in configured_disks():
         mounts = command_json("findmnt", "--json", "--mountpoint", target, "-o", "FSTYPE").get("filesystems", [])
         filesystem = next((entry["fstype"] for entry in mounts if entry["fstype"] != "autofs"), None)
         if not filesystem:

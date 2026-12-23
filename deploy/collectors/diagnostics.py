@@ -18,6 +18,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
+HOMELAB_CONFIG = Path(os.environ.get("SHARK_HOMELAB_CONFIG", "/etc/shark-cloud/homelab.json"))
+NTFY_TOPIC_FILE = Path(os.environ.get("SHARK_NTFY_TOPIC_FILE", "/etc/shark-cloud/ntfy-topic"))
 LEGACY_ENV = Path(os.environ.get("SHARK_LEGACY_ENV_FILE", Path.home() / "cloud/shark/.env"))
 STATE = Path("/var/lib/shark-diagnostics/status.json")
 THRESHOLD = 2
@@ -36,13 +38,35 @@ def command(*args, timeout=5):
         return None
 
 
+def load_homelab_config():
+    for candidate in (HOMELAB_CONFIG, LEGACY_ENV.with_name("config.json")):
+        try:
+            return json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+    return {}
+
+
 def shark_settings():
-    settings = {}
-    for line in LEGACY_ENV.read_text().splitlines():
-        name, _, value = line.partition("=")
-        if name in {"NTFY_TOPIC", "NTFY_URL"}:
-            settings[name] = value.strip().strip("\"'")
-    return settings.get("NTFY_URL", "https://ntfy.sh"), settings.get("NTFY_TOPIC", "")
+    config = load_homelab_config()
+    url = config.get("ntfy_url") or "https://ntfy.sh"
+    topic = ""
+    try:
+        topic = NTFY_TOPIC_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        pass
+    if not topic:
+        try:
+            settings = {}
+            for line in LEGACY_ENV.read_text(encoding="utf-8").splitlines():
+                name, _, value = line.partition("=")
+                if name in {"NTFY_TOPIC", "NTFY_URL"}:
+                    settings[name] = value.strip().strip("\"'")
+            url = settings.get("NTFY_URL") or url
+            topic = settings.get("NTFY_TOPIC", "")
+        except OSError:
+            pass
+    return url, topic
 
 
 def request(url, payload=None):
@@ -122,7 +146,7 @@ def measure(notify_url):
         ok, detail = http_probe(f"http://{vpn_addr}:7440/")
         readings["Shark Cloud"] = observation(ok, detail)
 
-    for service in json.loads(LEGACY_ENV.with_name("config.json").read_text())["services"]:
+    for service in load_homelab_config().get("services", []):
         name = service["name"]
         if name not in APPLICATIONS:
             continue

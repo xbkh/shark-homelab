@@ -8,10 +8,10 @@
 - Home-lab monitoring in the same console: host metrics, service checks, containers, disks, backups, VPN peers.
 - Push alerts through ntfy and an external dead man's switch.
 - Installable app (PWA) and browser consoles (noVNC, serial).
+- Remote desktop of the host in the browser, next to the VM consoles.
 
 ## Next
 
-- **Remote desktop of the host** in the browser, next to the VM consoles.
 - **HTTPS** behind a TLS proxy so the service worker and offline mode work everywhere.
 - **Persistent history** of host metrics in SQLite, to keep weeks of graphs.
 - **Off-host backups** of VM disks to a second disk or machine.

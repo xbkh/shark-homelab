@@ -75,9 +75,12 @@ async def compute_api(request):
         raise web.HTTPNotFound()
     data = await request.read() if request.method == "POST" else None
     incoming_type = request.headers.get("Content-Type", "application/json")
+    forward_headers = {"Content-Type": incoming_type}
+    if request.remote:
+        forward_headers["X-Forwarded-For"] = request.remote
     async with request.app["http"].request(
         request.method, CORE + request.path, data=data, cookies=core_cookies(request),
-        headers={"Content-Type": incoming_type}, allow_redirects=False,
+        headers=forward_headers, allow_redirects=False,
     ) as upstream:
         response = web.Response(body=await upstream.read(), status=upstream.status,
                                 content_type="application/json")

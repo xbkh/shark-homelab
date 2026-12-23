@@ -39,6 +39,14 @@ class CheckRuleTests(unittest.TestCase):
         self.assertEqual(warn[0]["level"], "warn")
         self.assertEqual(crit[0]["level"], "crit")
 
+    def test_automount_placeholder_is_not_reported_as_mounted(self):
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8") as table:
+            table.write("systemd-1 /mnt/gone autofs rw 0 0\n"
+                        "systemd-1 /mnt/here autofs rw 0 0\n"
+                        "/dev/sda1 /mnt/here ext4 rw 0 0\n")
+            table.flush()
+            self.assertEqual(homelab.mounted_paths(table.name), {"/mnt/here"})
+
     def test_unmounted_disk_is_not_a_problem_by_itself(self):
         self.assertEqual(self.checks(disks=[{"name": "Data", "mounted": False}])[0]["level"], "ok")
 
